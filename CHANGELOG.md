@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Avatars larger than 1 MiB are fetched again at half the size (down to
+  256 px) instead of failing every run: AccountsService refuses any icon file
+  over 1 MiB, which a large PNG at the auto-detected 1024-2048 px can exceed.
 - A failing host-D-Bus fallback (`/run/host/run/dbus/system_bus_socket`) was
   reported as success; the real status is now propagated and errors go to
   stderr.

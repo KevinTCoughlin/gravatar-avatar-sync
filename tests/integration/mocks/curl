@@ -40,5 +40,17 @@ if [[ "$url" == *".json" ]]; then
 fi
 
 if [[ -n "$output_file" ]]; then
-  printf '%s' "${MOCK_IMAGE_CONTENT:-fake-image-bytes}" >"$output_file"
+  printf '%s\n' "$url" >>"${MOCK_STATE_DIR:-/dev/null}/curl-images.log"
+  # MOCK_IMAGE_OVERSIZE_ABOVE=N: an image requested with s>N is 1 MiB + 1 byte,
+  # just over AccountsService's icon limit.
+  size_param=""
+  if [[ "$url" =~ [?\&]s=([0-9]+) ]]; then
+    size_param="${BASH_REMATCH[1]}"
+  fi
+  if [[ -n "${MOCK_IMAGE_OVERSIZE_ABOVE:-}" && -n "$size_param" ]] &&
+    (( size_param > MOCK_IMAGE_OVERSIZE_ABOVE )); then
+    head -c 1048577 /dev/zero >"$output_file"
+  else
+    printf '%s' "${MOCK_IMAGE_CONTENT:-fake-image-bytes}" >"$output_file"
+  fi
 fi
