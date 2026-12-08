@@ -65,6 +65,10 @@ gdbus call --system --dest org.freedesktop.Accounts --object-path /org/freedeskt
 
 For other login managers (SDDM, LightDM), log out and back in after a sync to pick up the updated `~/.face` file.
 
+### "retrying at size" or "AccountsService refuses icons over 1048576 bytes"
+
+AccountsService does not accept an icon file larger than 1 MiB. When the downloaded avatar is larger, the script requests it again at half the size, down to 256 px, and the summary line shows the size it settled on. If it is still too large at 256 px, the sync fails without changing anything. Upload a smaller image to Gravatar, or set a lower `GRAVATAR_SIZE` to skip the larger requests.
+
 ---
 
 ## Unable to reach system D-Bus

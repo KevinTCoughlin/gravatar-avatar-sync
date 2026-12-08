@@ -53,6 +53,7 @@ teardown_case_env() {
   rm -f "${HOST_DBUS_SOCKET:-}"
   rm -rf "$CASE_ROOT"
   unset HOST_DBUS_SOCKET MOCK_MIME_TYPE MOCK_GDBUS_PRIMARY_RESULT MOCK_GDBUS_FALLBACK_RESULT
+  unset MOCK_IMAGE_OVERSIZE_ABOVE
 }
 
 run_sync() {
@@ -150,6 +151,48 @@ test_failure_unreachable_dbus() {
   assert_contains "Unable to reach system D-Bus to set AccountsService icon." "$STDERR_FILE"
 }
 
+test_oversized_avatar_is_fetched_smaller() {
+  setup_case_env
+  export GRAVATAR_SIZE="2048"
+  export MOCK_IMAGE_OVERSIZE_ABOVE="512"
+  export MOCK_MIME_TYPE="image/png"
+  export MOCK_GDBUS_PRIMARY_RESULT="success"
+
+  run_sync
+
+  assert_contains "s=2048&" "$MOCK_STATE_DIR/curl-images.log"
+  assert_contains "s=1024&" "$MOCK_STATE_DIR/curl-images.log"
+  assert_contains "s=512&" "$MOCK_STATE_DIR/curl-images.log"
+  local bytes
+  bytes="$(wc -c <"$XDG_DATA_HOME/avatars/gravatar-avatar.png")"
+  if (( bytes > 1048576 )); then
+    echo "Expected an avatar AccountsService accepts, got $bytes bytes"
+    return 1
+  fi
+  assert_contains "primary|" "$MOCK_STATE_DIR/gdbus-calls.log"
+  assert_contains "(size=512)" "$STDOUT_FILE"
+}
+
+test_failure_avatar_too_large_at_every_size() {
+  setup_case_env
+  export GRAVATAR_SIZE="1024"
+  export MOCK_IMAGE_OVERSIZE_ABOVE="0"
+  export MOCK_MIME_TYPE="image/png"
+  export MOCK_GDBUS_PRIMARY_RESULT="success"
+
+  if run_sync; then
+    echo "Expected sync to fail when the avatar never fits"
+    return 1
+  fi
+
+  assert_contains "s=256&" "$MOCK_STATE_DIR/curl-images.log"
+  assert_contains "AccountsService refuses icons over 1048576 bytes" "$STDERR_FILE"
+  if [[ -e "$MOCK_STATE_DIR/gdbus-calls.log" ]]; then
+    echo "Did not expect SetIconFile to be called with an oversized avatar"
+    return 1
+  fi
+}
+
 run_test() {
   local test_name="$1"
   if "$test_name"; then
@@ -166,6 +209,8 @@ run_test test_success_primary_dbus_and_file_writes
 run_test test_success_fallback_dbus
 run_test test_failure_unsupported_mime
 run_test test_failure_unreachable_dbus
+run_test test_oversized_avatar_is_fetched_smaller
+run_test test_failure_avatar_too_large_at_every_size
 
 if [[ "$fail_count" -gt 0 ]]; then
   echo

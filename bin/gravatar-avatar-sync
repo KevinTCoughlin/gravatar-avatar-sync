@@ -106,21 +106,18 @@ SOURCE_LABEL=""
 resolve_identity "${1:-}"
 
 # ---------------------------------------------------------------------------
-# Resolve avatar URL via the active provider
-# Sets globals: PROVIDER_URL  SOURCE_LABEL
-# ---------------------------------------------------------------------------
-PROVIDER_URL=""
-"${PROVIDER}_resolve_url" "$USERNAME" "$EMAIL" "$SIZE" "$DEFAULT_STYLE"
-URL="$PROVIDER_URL"
-
-# ---------------------------------------------------------------------------
-# Fetch and validate
+# Resolve the avatar URL via the active provider, fetch and validate.
+# The provider sets PROVIDER_URL and SOURCE_LABEL; SIZE drops if the image is
+# too large for AccountsService at the requested size.
 # ---------------------------------------------------------------------------
 mkdir -p "$AVATAR_DIR"
 TMP_FILE="$(mktemp "${AVATAR_DIR}/.${AVATAR_BASENAME}.XXXXXX")"
 trap 'rm -f "$TMP_FILE"' EXIT
 
-fetch_avatar "$URL" "$TMP_FILE"
+PROVIDER_URL=""
+FETCHED_SIZE=""
+fetch_avatar_fitting "${PROVIDER}_resolve_url" "$USERNAME" "$EMAIL" "$SIZE" "$DEFAULT_STYLE" "$TMP_FILE"
+SIZE="$FETCHED_SIZE"
 EXT="$(validate_mime "$TMP_FILE")"
 
 # ---------------------------------------------------------------------------
