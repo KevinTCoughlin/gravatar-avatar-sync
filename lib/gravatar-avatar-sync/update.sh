@@ -11,9 +11,14 @@
 #     Returns 0 when <final_file> changed, 1 when it was already current.
 #
 #   update_accounts_service <final_file>
-#     Calls org.freedesktop.Accounts.User.SetIconFile via gdbus.
-#     Falls back to the host D-Bus socket (Flatpak/container) when the primary
-#     call fails. Returns the status of the call that was actually made.
+#     Calls org.freedesktop.Accounts.User.SetIconFile via gdbus. When the call
+#     fails on gdbus's default bus address, tries the standard system bus
+#     socket and then the host socket (Toolbox/distrobox). Returns 0 as soon
+#     as one call succeeds; otherwise prints gdbus's errors and returns 1.
+#
+# Tunables (environment):
+#   SYSTEM_DBUS_SOCKET  standard socket (default /run/dbus/system_bus_socket)
+#   HOST_DBUS_SOCKET    host socket (default /run/host/run/dbus/system_bus_socket)
 
 # Writes to a temporary file in the destination directory and renames it into
 # place so readers never observe a partially written avatar.
@@ -74,23 +79,40 @@ _set_icon_file() {
     --method org.freedesktop.Accounts.User.SetIconFile "$final_file" >/dev/null
 }
 
+# A gdbus built with another runtime directory (Homebrew's on Linux) looks for
+# the system bus under its own prefix and cannot connect, so the default
+# address is not the only one worth trying.
 update_accounts_service() {
   local final_file="$1"
-  local user_path host_dbus_socket
+  local user_path system_socket host_socket errors err
   user_path="/org/freedesktop/Accounts/User$(id -u)"
-  host_dbus_socket="${HOST_DBUS_SOCKET:-/run/host/run/dbus/system_bus_socket}"
+  system_socket="${SYSTEM_DBUS_SOCKET:-/run/dbus/system_bus_socket}"
+  host_socket="${HOST_DBUS_SOCKET:-/run/host/run/dbus/system_bus_socket}"
 
-  if _set_icon_file "$user_path" "$final_file"; then
+  if errors="$(_set_icon_file "$user_path" "$final_file" 2>&1)"; then
     return 0
   fi
 
-  if [[ -S "$host_dbus_socket" ]]; then
-    if DBUS_SYSTEM_BUS_ADDRESS="unix:path=$host_dbus_socket" \
-      _set_icon_file "$user_path" "$final_file"; then
+  if [[ -S "$system_socket" ]]; then
+    if err="$(DBUS_SYSTEM_BUS_ADDRESS="unix:path=$system_socket" \
+      _set_icon_file "$user_path" "$final_file" 2>&1)"; then
       return 0
     fi
+    errors+=$'\n'"$err"
   fi
 
+  # On a plain host /run/host can point back at /, which makes this the socket
+  # that was just tried.
+  if [[ -S "$host_socket" && ! "$host_socket" -ef "$system_socket" ]]; then
+    if err="$(DBUS_SYSTEM_BUS_ADDRESS="unix:path=$host_socket" \
+      _set_icon_file "$user_path" "$final_file" 2>&1)"; then
+      return 0
+    fi
+    errors+=$'\n'"$err"
+  fi
+
+  # The same failure usually repeats on every address: print each line once.
+  printf '%s\n' "$errors" | awk 'NF && !seen[$0]++' >&2
   echo "Unable to reach system D-Bus to set AccountsService icon." >&2
   return 1
 }

@@ -79,7 +79,17 @@ If you see `Unable to reach system D-Bus to set AccountsService icon`, check tha
 systemctl status accounts-daemon
 ```
 
-On containerised desktops (Toolbox/distrobox), the system D-Bus socket may not be at the default path. The script automatically falls back to `/run/host/run/dbus/system_bus_socket`; ensure that path is accessible from inside the container.
+The lines printed just above that message are `gdbus`'s own errors, one per distinct failure.
+
+The script makes the call up to three times and stops at the first that works:
+
+1. at `gdbus`'s default address (or `DBUS_SYSTEM_BUS_ADDRESS`, if you set it);
+2. at `/run/dbus/system_bus_socket`, the standard path;
+3. at `/run/host/run/dbus/system_bus_socket`, where Toolbox and distrobox containers see the host's bus. Ensure that path is accessible from inside the container.
+
+Step 2 matters when the `gdbus` first on your `PATH` was built to look somewhere else. Homebrew's `gdbus` on Linux looks for the bus under Homebrew's own prefix (`/home/linuxbrew/.linuxbrew/var/run/dbus/system_bus_socket`) and reports `Error connecting: Could not connect: No such file or directory`. `command -v gdbus` shows which one is in use.
+
+If your system keeps the socket somewhere else, set `SYSTEM_DBUS_SOCKET` to its path. For the timer, that means an `Environment=SYSTEM_DBUS_SOCKET=…` line in a drop-in for `gravatar-avatar-sync.service` (`systemctl --user edit gravatar-avatar-sync.service`).
 
 ---
 
