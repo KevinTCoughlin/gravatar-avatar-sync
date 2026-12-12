@@ -87,9 +87,9 @@ The script makes the call up to three times and stops at the first that works:
 2. at `/run/dbus/system_bus_socket`, the standard path;
 3. at `/run/host/run/dbus/system_bus_socket`, where Toolbox and distrobox containers see the host's bus. Ensure that path is accessible from inside the container.
 
-Step 2 matters when the `gdbus` first on your `PATH` was not built for your system. A `gdbus` from Homebrew on Linux, Nix or conda looks for the bus under its own prefix (for example `/home/linuxbrew/.linuxbrew/var/run/dbus/system_bus_socket`) and reports `Error connecting: Could not connect: No such file or directory`. `command -v gdbus` shows which one is in use.
+Step 2 matters when the `gdbus` first on your `PATH` was built to look somewhere else. Homebrew's `gdbus` on Linux looks for the bus under Homebrew's own prefix (`/home/linuxbrew/.linuxbrew/var/run/dbus/system_bus_socket`) and reports `Error connecting: Could not connect: No such file or directory`. `command -v gdbus` shows which one is in use.
 
-If your system keeps the socket somewhere else, set `SYSTEM_DBUS_SOCKET` to its path.
+If your system keeps the socket somewhere else, set `SYSTEM_DBUS_SOCKET` to its path. For the timer, that means an `Environment=SYSTEM_DBUS_SOCKET=…` line in a drop-in for `gravatar-avatar-sync.service` (`systemctl --user edit gravatar-avatar-sync.service`).
 
 ---
 

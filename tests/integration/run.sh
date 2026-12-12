@@ -80,17 +80,17 @@ test_success_primary_dbus_and_file_writes() {
   export MOCK_MIME_TYPE="image/png"
   export MOCK_GDBUS_PRIMARY_RESULT="success"
 
-  run_sync
+  run_sync || return 1
 
-  assert_file_exists "$XDG_DATA_HOME/avatars/gravatar-avatar.png"
-  assert_file_exists "$HOME/.face"
-  assert_file_exists "$HOME/.face.icon"
-  assert_contains "primary|" "$MOCK_STATE_DIR/gdbus-calls.log"
+  assert_file_exists "$XDG_DATA_HOME/avatars/gravatar-avatar.png" || return 1
+  assert_file_exists "$HOME/.face" || return 1
+  assert_file_exists "$HOME/.face.icon" || return 1
+  assert_contains "primary|" "$MOCK_STATE_DIR/gdbus-calls.log" || return 1
   if grep -Fq "fallback|" "$MOCK_STATE_DIR/gdbus-calls.log"; then
     echo "Did not expect fallback gdbus call on primary success"
     return 1
   fi
-  assert_contains "Updated avatar from Gravatar for integration-user" "$STDOUT_FILE"
+  assert_contains "Updated avatar from Gravatar for integration-user" "$STDOUT_FILE" || return 1
 }
 
 # Listens on a new Unix socket and prints nothing; the path is left in
@@ -128,12 +128,12 @@ PY
 }
 
 start_host_socket() {
-  start_unix_socket host
+  start_unix_socket host || return 1
   export HOST_DBUS_SOCKET="$STARTED_SOCKET"
 }
 
 start_system_socket() {
-  start_unix_socket system
+  start_unix_socket system || return 1
   export SYSTEM_DBUS_SOCKET="$STARTED_SOCKET"
 }
 
@@ -159,32 +159,32 @@ test_success_fallback_dbus() {
   export MOCK_MIME_TYPE="image/jpeg"
   export MOCK_GDBUS_PRIMARY_RESULT="fail"
   export MOCK_GDBUS_FALLBACK_RESULT="success"
-  start_host_socket
+  start_host_socket || return 1
 
-  run_sync
+  run_sync || return 1
 
-  assert_file_exists "$XDG_DATA_HOME/avatars/gravatar-avatar.jpg"
-  assert_contains "primary|" "$MOCK_STATE_DIR/gdbus-calls.log"
-  assert_contains "fallback|" "$MOCK_STATE_DIR/gdbus-calls.log"
+  assert_file_exists "$XDG_DATA_HOME/avatars/gravatar-avatar.jpg" || return 1
+  assert_contains "primary|" "$MOCK_STATE_DIR/gdbus-calls.log" || return 1
+  assert_contains "fallback|" "$MOCK_STATE_DIR/gdbus-calls.log" || return 1
 }
 
-# A gdbus from another prefix (Homebrew on Linux, Nix) cannot find the system
-# bus at its default address, although the bus is at the standard path.
+# Homebrew's gdbus on Linux cannot find the system bus at its default address,
+# although the bus is at the standard path.
 test_success_standard_socket_when_default_address_fails() {
   setup_case_env
   export MOCK_MIME_TYPE="image/png"
   export MOCK_GDBUS_PRIMARY_RESULT="fail"
   export MOCK_GDBUS_STANDARD_RESULT="success"
-  start_system_socket
+  start_system_socket || return 1
 
-  run_sync
+  run_sync || return 1
 
-  assert_contains "primary|" "$MOCK_STATE_DIR/gdbus-calls.log"
-  assert_contains "standard|" "$MOCK_STATE_DIR/gdbus-calls.log"
-  assert_not_contains "fallback|" "$MOCK_STATE_DIR/gdbus-calls.log"
-  assert_contains "Updated avatar from Gravatar for integration-user" "$STDOUT_FILE"
+  assert_contains "primary|" "$MOCK_STATE_DIR/gdbus-calls.log" || return 1
+  assert_contains "standard|" "$MOCK_STATE_DIR/gdbus-calls.log" || return 1
+  assert_not_contains "fallback|" "$MOCK_STATE_DIR/gdbus-calls.log" || return 1
+  assert_contains "Updated avatar from Gravatar for integration-user" "$STDOUT_FILE" || return 1
   # The failed first attempt is not an error once another address worked.
-  assert_not_contains "Error connecting" "$STDERR_FILE"
+  assert_not_contains "Error connecting" "$STDERR_FILE" || return 1
 }
 
 test_host_socket_is_tried_after_the_standard_socket() {
@@ -193,14 +193,14 @@ test_host_socket_is_tried_after_the_standard_socket() {
   export MOCK_GDBUS_PRIMARY_RESULT="fail"
   export MOCK_GDBUS_STANDARD_RESULT="fail"
   export MOCK_GDBUS_FALLBACK_RESULT="success"
-  start_system_socket
-  start_host_socket
+  start_system_socket || return 1
+  start_host_socket || return 1
 
-  run_sync
+  run_sync || return 1
 
-  assert_contains "standard|" "$MOCK_STATE_DIR/gdbus-calls.log"
-  assert_contains "fallback|" "$MOCK_STATE_DIR/gdbus-calls.log"
-  assert_not_contains "Error connecting" "$STDERR_FILE"
+  assert_contains "standard|" "$MOCK_STATE_DIR/gdbus-calls.log" || return 1
+  assert_contains "fallback|" "$MOCK_STATE_DIR/gdbus-calls.log" || return 1
+  assert_not_contains "Error connecting" "$STDERR_FILE" || return 1
 }
 
 # /run/host can point back at / on a plain host, so the host socket is then
@@ -211,7 +211,7 @@ test_host_socket_that_is_the_standard_socket_is_tried_once() {
   export MOCK_GDBUS_PRIMARY_RESULT="fail"
   export MOCK_GDBUS_STANDARD_RESULT="fail"
   export MOCK_GDBUS_FALLBACK_RESULT="success"
-  start_system_socket
+  start_system_socket || return 1
   export HOST_DBUS_SOCKET="$CASE_ROOT/host-alias.sock"
   ln -s "$SYSTEM_DBUS_SOCKET" "$HOST_DBUS_SOCKET"
 
@@ -220,7 +220,7 @@ test_host_socket_that_is_the_standard_socket_is_tried_once() {
     return 1
   fi
 
-  assert_not_contains "fallback|" "$MOCK_STATE_DIR/gdbus-calls.log"
+  assert_not_contains "fallback|" "$MOCK_STATE_DIR/gdbus-calls.log" || return 1
   local calls
   calls="$(wc -l <"$MOCK_STATE_DIR/gdbus-calls.log")"
   if (( calls != 2 )); then
@@ -236,8 +236,8 @@ test_failure_reports_each_gdbus_error_once() {
   export MOCK_GDBUS_PRIMARY_RESULT="fail"
   export MOCK_GDBUS_STANDARD_RESULT="fail"
   export MOCK_GDBUS_FALLBACK_RESULT="fail"
-  start_system_socket
-  start_host_socket
+  start_system_socket || return 1
+  start_host_socket || return 1
 
   if run_sync; then
     echo "Expected sync to fail when every address is refused"
@@ -252,7 +252,7 @@ test_failure_reports_each_gdbus_error_once() {
       return 1
     fi
   done
-  assert_contains "Unable to reach system D-Bus to set AccountsService icon." "$STDERR_FILE"
+  assert_contains "Unable to reach system D-Bus to set AccountsService icon." "$STDERR_FILE" || return 1
 }
 
 test_failure_unsupported_mime() {
@@ -265,7 +265,7 @@ test_failure_unsupported_mime() {
     return 1
   fi
 
-  assert_contains "Unsupported image type: text/plain" "$STDERR_FILE"
+  assert_contains "Unsupported image type: text/plain" "$STDERR_FILE" || return 1
 }
 
 test_failure_unreachable_dbus() {
@@ -278,7 +278,7 @@ test_failure_unreachable_dbus() {
     return 1
   fi
 
-  assert_contains "Unable to reach system D-Bus to set AccountsService icon." "$STDERR_FILE"
+  assert_contains "Unable to reach system D-Bus to set AccountsService icon." "$STDERR_FILE" || return 1
 }
 
 test_oversized_avatar_is_fetched_smaller() {
@@ -288,19 +288,19 @@ test_oversized_avatar_is_fetched_smaller() {
   export MOCK_MIME_TYPE="image/png"
   export MOCK_GDBUS_PRIMARY_RESULT="success"
 
-  run_sync
+  run_sync || return 1
 
-  assert_contains "s=2048&" "$MOCK_STATE_DIR/curl-images.log"
-  assert_contains "s=1024&" "$MOCK_STATE_DIR/curl-images.log"
-  assert_contains "s=512&" "$MOCK_STATE_DIR/curl-images.log"
+  assert_contains "s=2048&" "$MOCK_STATE_DIR/curl-images.log" || return 1
+  assert_contains "s=1024&" "$MOCK_STATE_DIR/curl-images.log" || return 1
+  assert_contains "s=512&" "$MOCK_STATE_DIR/curl-images.log" || return 1
   local bytes
   bytes="$(wc -c <"$XDG_DATA_HOME/avatars/gravatar-avatar.png")"
   if (( bytes > 1048576 )); then
     echo "Expected an avatar AccountsService accepts, got $bytes bytes"
     return 1
   fi
-  assert_contains "primary|" "$MOCK_STATE_DIR/gdbus-calls.log"
-  assert_contains "(size=512)" "$STDOUT_FILE"
+  assert_contains "primary|" "$MOCK_STATE_DIR/gdbus-calls.log" || return 1
+  assert_contains "(size=512)" "$STDOUT_FILE" || return 1
 }
 
 test_failure_avatar_too_large_at_every_size() {
@@ -315,14 +315,16 @@ test_failure_avatar_too_large_at_every_size() {
     return 1
   fi
 
-  assert_contains "s=256&" "$MOCK_STATE_DIR/curl-images.log"
-  assert_contains "AccountsService refuses icons over 1048576 bytes" "$STDERR_FILE"
+  assert_contains "s=256&" "$MOCK_STATE_DIR/curl-images.log" || return 1
+  assert_contains "AccountsService refuses icons over 1048576 bytes" "$STDERR_FILE" || return 1
   if [[ -e "$MOCK_STATE_DIR/gdbus-calls.log" ]]; then
     echo "Did not expect SetIconFile to be called with an oversized avatar"
     return 1
   fi
 }
 
+# A test runs as the condition of an `if`, where bash ignores `set -e`, so
+# every step that can fail a test ends in `|| return 1`.
 run_test() {
   local test_name="$1"
   if "$test_name"; then

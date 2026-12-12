@@ -145,7 +145,7 @@ The installer registers both a one-shot service and a periodic timer.
 - Avatar changes appear without logout.
 - Requires `gdbus` (ships with GLib, installed on all standard GNOME desktops).
 - If you run GNOME inside a Toolbox/distrobox container, the system D-Bus socket may be at `/run/host/run/dbus/system_bus_socket`; the script handles this fallback automatically.
-- A `gdbus` from Homebrew, Nix or conda looks for the system bus under its own prefix. The script tries `/run/dbus/system_bus_socket` itself when that happens.
+- Homebrew's `gdbus` on Linux looks for the system bus under Homebrew's own prefix. The script tries `/run/dbus/system_bus_socket` itself when that happens.
 
 ### KDE Plasma
 

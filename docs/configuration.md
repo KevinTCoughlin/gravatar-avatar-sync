@@ -30,6 +30,8 @@ The script resolves your Gravatar identity in the following order (first match w
 | `GRAVATAR_SIZE` | auto-detected | Pixel size of the downloaded avatar image |
 | `GRAVATAR_CURL_MAX_FILESIZE` | `10485760` | Maximum accepted download size in bytes |
 | `GRAVATAR_ALLOW_ROOT` | _(unset)_ | Set exactly to `1` to allow running as root (updates root's avatar, not yours) |
+| `SYSTEM_DBUS_SOCKET` | `/run/dbus/system_bus_socket` | System bus socket tried when `gdbus`'s default address fails |
+| `HOST_DBUS_SOCKET` | `/run/host/run/dbus/system_bus_socket` | Host's system bus socket (Toolbox/distrobox), tried last |
 
 Configuration files are read from
 `$XDG_CONFIG_HOME/gravatar-avatar-sync/` (default:

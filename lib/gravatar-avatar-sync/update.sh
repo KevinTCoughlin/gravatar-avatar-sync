@@ -79,9 +79,9 @@ _set_icon_file() {
     --method org.freedesktop.Accounts.User.SetIconFile "$final_file" >/dev/null
 }
 
-# A gdbus that was not built for this system (Homebrew on Linux, Nix, conda)
-# looks for the system bus under its own prefix and cannot connect, so the
-# default address is not the only one worth trying.
+# A gdbus built with another runtime directory (Homebrew's on Linux) looks for
+# the system bus under its own prefix and cannot connect, so the default
+# address is not the only one worth trying.
 update_accounts_service() {
   local final_file="$1"
   local user_path system_socket host_socket errors err

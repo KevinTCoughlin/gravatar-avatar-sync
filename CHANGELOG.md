@@ -35,9 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Setting the AccountsService icon no longer depends on where `gdbus` was
-  built to look for the system bus. A `gdbus` from another prefix (Homebrew on
-  Linux, Nix, conda) that comes first on `PATH` looks for the bus socket under
-  its own prefix and fails with `Error connecting: Could not connect: No such
+  built to look for the system bus. Homebrew's `gdbus` on Linux, when it comes
+  first on `PATH`, looks for the bus socket under Homebrew's own prefix and
+  fails with `Error connecting: Could not connect: No such
   file or directory`. When the first call fails, the script now tries
   `/run/dbus/system_bus_socket` and then the host socket, and prints `gdbus`'s
   errors only when no address works.
