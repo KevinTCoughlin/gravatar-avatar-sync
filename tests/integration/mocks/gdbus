@@ -4,11 +4,20 @@ set -euo pipefail
 state_dir="${MOCK_STATE_DIR:?MOCK_STATE_DIR must be set}"
 calls_file="$state_dir/gdbus-calls.log"
 
+# primary:  gdbus's own default address (DBUS_SYSTEM_BUS_ADDRESS unset)
+# standard: the address of SYSTEM_DBUS_SOCKET
+# fallback: any other address (the host socket)
 context="primary"
 result="${MOCK_GDBUS_PRIMARY_RESULT:-success}"
 if [[ -n "${DBUS_SYSTEM_BUS_ADDRESS:-}" ]]; then
-  context="fallback"
-  result="${MOCK_GDBUS_FALLBACK_RESULT:-fail}"
+  if [[ -n "${SYSTEM_DBUS_SOCKET:-}" &&
+    "$DBUS_SYSTEM_BUS_ADDRESS" == "unix:path=$SYSTEM_DBUS_SOCKET" ]]; then
+    context="standard"
+    result="${MOCK_GDBUS_STANDARD_RESULT:-fail}"
+  else
+    context="fallback"
+    result="${MOCK_GDBUS_FALLBACK_RESULT:-fail}"
+  fi
 fi
 
 printf '%s|%s\n' "$context" "$*" >>"$calls_file"
@@ -17,4 +26,6 @@ if [[ "$result" == "success" ]]; then
   exit 0
 fi
 
+# What a gdbus built for another prefix prints when it cannot find the bus.
+echo "Error connecting: Could not connect: No such file or directory ($context)" >&2
 exit 1

@@ -145,6 +145,7 @@ The installer registers both a one-shot service and a periodic timer.
 - Avatar changes appear without logout.
 - Requires `gdbus` (ships with GLib, installed on all standard GNOME desktops).
 - If you run GNOME inside a Toolbox/distrobox container, the system D-Bus socket may be at `/run/host/run/dbus/system_bus_socket`; the script handles this fallback automatically.
+- A `gdbus` from Homebrew, Nix or conda looks for the system bus under its own prefix. The script tries `/run/dbus/system_bus_socket` itself when that happens.
 
 ### KDE Plasma
 
@@ -211,7 +212,7 @@ the installed binary and libraries. Configuration under
 | `curl: (22) … 404 Not Found` | Gravatar username not found or profile is private | Verify the username at `https://gravatar.com/<username>`. Use email-based config as a fallback. |
 | `Could not find photo URL in Gravatar profile` | Profile JSON has no photo set | Upload a photo at [gravatar.com](https://gravatar.com) or switch to email-based config. |
 | `No identity found` | No username, email, or git email configured | Create `~/.config/gravatar-avatar-sync/username` or `…/email` (see [Configuration](#configuration)). |
-| `Unable to reach system D-Bus` | `accountsservice` not running, or D-Bus socket missing | Ensure `accounts-daemon` is running: `systemctl status accounts-daemon`. On containerised desktops (Toolbox/distrobox), the socket is at `/run/host/run/dbus/system_bus_socket`; the script falls back to this path automatically. |
+| `Unable to reach system D-Bus` | `accountsservice` not running, or D-Bus socket missing | The lines printed above it are `gdbus`'s own errors. Ensure `accounts-daemon` is running: `systemctl status accounts-daemon`. The script tries `gdbus`'s default address, then `/run/dbus/system_bus_socket`, then `/run/host/run/dbus/system_bus_socket` (Toolbox/distrobox). |
 | `Unsupported image type` | Gravatar returned HTML or a non-image (e.g. default page) | The `GRAVATAR_DEFAULT` style may be returning unexpected content. Try `GRAVATAR_DEFAULT=404` to get an explicit error, then confirm your identity config is correct. |
 | Avatar updated in `~/.face` but login screen unchanged | Login manager caches the old icon | Log out and back in. For GDM, run `systemctl restart gdm` (as root) if the issue persists. |
 | `Permission denied` writing `~/.face` | File is owned by root or has restrictive permissions | Run `chmod 644 ~/.face ~/.face.icon` and `chown $USER ~/.face ~/.face.icon`. |

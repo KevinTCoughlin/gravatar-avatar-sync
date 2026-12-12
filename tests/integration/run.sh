@@ -39,20 +39,30 @@ setup_case_env() {
   export GRAVATAR_USERNAME="integration-user"
   export GRAVATAR_SIZE="512"
   export MOCK_PROFILE_JSON='{"entry":[{"photos":[{"value":"https://cdn.example/avatar.png"}]}]}'
+  # No bus sockets unless a test starts one: the machine's own must not count.
+  export SYSTEM_DBUS_SOCKET="$CASE_ROOT/no-system-bus.sock"
+  export HOST_DBUS_SOCKET="$CASE_ROOT/no-host-bus.sock"
+  SOCKET_PIDS=()
+  SOCKET_PATHS=()
   mkdir -p "$HOME" "$XDG_DATA_HOME" "$MOCK_STATE_DIR"
   STDOUT_FILE="$CASE_ROOT/stdout.log"
   STDERR_FILE="$CASE_ROOT/stderr.log"
 }
 
 teardown_case_env() {
-  if [[ -n "${SOCKET_PID:-}" ]]; then
-    kill "$SOCKET_PID" >/dev/null 2>&1 || true
-    wait "$SOCKET_PID" 2>/dev/null || true
-    unset SOCKET_PID
-  fi
-  rm -f "${HOST_DBUS_SOCKET:-}"
+  local pid path
+  for pid in ${SOCKET_PIDS[@]+"${SOCKET_PIDS[@]}"}; do
+    kill "$pid" >/dev/null 2>&1 || true
+    wait "$pid" 2>/dev/null || true
+  done
+  for path in ${SOCKET_PATHS[@]+"${SOCKET_PATHS[@]}"}; do
+    rm -f "$path"
+  done
+  SOCKET_PIDS=()
+  SOCKET_PATHS=()
   rm -rf "$CASE_ROOT"
-  unset HOST_DBUS_SOCKET MOCK_MIME_TYPE MOCK_GDBUS_PRIMARY_RESULT MOCK_GDBUS_FALLBACK_RESULT
+  unset HOST_DBUS_SOCKET SYSTEM_DBUS_SOCKET MOCK_MIME_TYPE
+  unset MOCK_GDBUS_PRIMARY_RESULT MOCK_GDBUS_STANDARD_RESULT MOCK_GDBUS_FALLBACK_RESULT
   unset MOCK_IMAGE_OVERSIZE_ABOVE
 }
 
@@ -83,10 +93,13 @@ test_success_primary_dbus_and_file_writes() {
   assert_contains "Updated avatar from Gravatar for integration-user" "$STDOUT_FILE"
 }
 
+# Listens on a new Unix socket and prints nothing; the path is left in
+# STARTED_SOCKET. <name> keeps the paths of one test apart.
 start_unix_socket() {
-  export HOST_DBUS_SOCKET="${TMPDIR:-$CASE_ROOT}/gravatar-sync-$BASHPID.sock"
-  rm -f "$HOST_DBUS_SOCKET"
-  TEST_SOCKET_PATH="$HOST_DBUS_SOCKET" python3 - <<'PY' &
+  local name="$1" socket_path
+  socket_path="${TMPDIR:-$CASE_ROOT}/gravatar-sync-$BASHPID-$name.sock"
+  rm -f "$socket_path"
+  TEST_SOCKET_PATH="$socket_path" python3 - <<'PY' &
 import os
 import socket
 import time
@@ -102,13 +115,43 @@ s.listen(1)
 while True:
     time.sleep(1)
 PY
-  SOCKET_PID=$!
+  SOCKET_PIDS+=("$!")
+  SOCKET_PATHS+=("$socket_path")
+  STARTED_SOCKET="$socket_path"
+  local attempt
   for ((attempt=0; attempt<SOCKET_READY_MAX_ATTEMPTS; attempt++)); do
-    [[ -S "$HOST_DBUS_SOCKET" ]] && return 0
+    [[ -S "$socket_path" ]] && return 0
     sleep "$SOCKET_READY_SLEEP_SECONDS"
   done
-  echo "Timed out waiting for fallback D-Bus socket to be ready"
+  echo "Timed out waiting for the $name D-Bus socket to be ready"
   return 1
+}
+
+start_host_socket() {
+  start_unix_socket host
+  export HOST_DBUS_SOCKET="$STARTED_SOCKET"
+}
+
+start_system_socket() {
+  start_unix_socket system
+  export SYSTEM_DBUS_SOCKET="$STARTED_SOCKET"
+}
+
+assert_not_contains() {
+  local needle="$1"
+  local haystack_file="$2"
+  if [[ -e "$haystack_file" ]] && grep -Fq "$needle" "$haystack_file"; then
+    echo "Did not expect to find '$needle' in $haystack_file"
+    echo "--- $haystack_file ---"
+    cat "$haystack_file"
+    return 1
+  fi
+}
+
+count_lines_containing() {
+  local needle="$1"
+  local haystack_file="$2"
+  grep -Fc "$needle" "$haystack_file" || true
 }
 
 test_success_fallback_dbus() {
@@ -116,13 +159,100 @@ test_success_fallback_dbus() {
   export MOCK_MIME_TYPE="image/jpeg"
   export MOCK_GDBUS_PRIMARY_RESULT="fail"
   export MOCK_GDBUS_FALLBACK_RESULT="success"
-  start_unix_socket
+  start_host_socket
 
   run_sync
 
   assert_file_exists "$XDG_DATA_HOME/avatars/gravatar-avatar.jpg"
   assert_contains "primary|" "$MOCK_STATE_DIR/gdbus-calls.log"
   assert_contains "fallback|" "$MOCK_STATE_DIR/gdbus-calls.log"
+}
+
+# A gdbus from another prefix (Homebrew on Linux, Nix) cannot find the system
+# bus at its default address, although the bus is at the standard path.
+test_success_standard_socket_when_default_address_fails() {
+  setup_case_env
+  export MOCK_MIME_TYPE="image/png"
+  export MOCK_GDBUS_PRIMARY_RESULT="fail"
+  export MOCK_GDBUS_STANDARD_RESULT="success"
+  start_system_socket
+
+  run_sync
+
+  assert_contains "primary|" "$MOCK_STATE_DIR/gdbus-calls.log"
+  assert_contains "standard|" "$MOCK_STATE_DIR/gdbus-calls.log"
+  assert_not_contains "fallback|" "$MOCK_STATE_DIR/gdbus-calls.log"
+  assert_contains "Updated avatar from Gravatar for integration-user" "$STDOUT_FILE"
+  # The failed first attempt is not an error once another address worked.
+  assert_not_contains "Error connecting" "$STDERR_FILE"
+}
+
+test_host_socket_is_tried_after_the_standard_socket() {
+  setup_case_env
+  export MOCK_MIME_TYPE="image/png"
+  export MOCK_GDBUS_PRIMARY_RESULT="fail"
+  export MOCK_GDBUS_STANDARD_RESULT="fail"
+  export MOCK_GDBUS_FALLBACK_RESULT="success"
+  start_system_socket
+  start_host_socket
+
+  run_sync
+
+  assert_contains "standard|" "$MOCK_STATE_DIR/gdbus-calls.log"
+  assert_contains "fallback|" "$MOCK_STATE_DIR/gdbus-calls.log"
+  assert_not_contains "Error connecting" "$STDERR_FILE"
+}
+
+# /run/host can point back at / on a plain host, so the host socket is then
+# the standard socket under another name.
+test_host_socket_that_is_the_standard_socket_is_tried_once() {
+  setup_case_env
+  export MOCK_MIME_TYPE="image/png"
+  export MOCK_GDBUS_PRIMARY_RESULT="fail"
+  export MOCK_GDBUS_STANDARD_RESULT="fail"
+  export MOCK_GDBUS_FALLBACK_RESULT="success"
+  start_system_socket
+  export HOST_DBUS_SOCKET="$CASE_ROOT/host-alias.sock"
+  ln -s "$SYSTEM_DBUS_SOCKET" "$HOST_DBUS_SOCKET"
+
+  if run_sync; then
+    echo "Expected sync to fail: the only socket was tried and refused"
+    return 1
+  fi
+
+  assert_not_contains "fallback|" "$MOCK_STATE_DIR/gdbus-calls.log"
+  local calls
+  calls="$(wc -l <"$MOCK_STATE_DIR/gdbus-calls.log")"
+  if (( calls != 2 )); then
+    echo "Expected 2 gdbus calls (default, standard), got $calls"
+    cat "$MOCK_STATE_DIR/gdbus-calls.log"
+    return 1
+  fi
+}
+
+test_failure_reports_each_gdbus_error_once() {
+  setup_case_env
+  export MOCK_MIME_TYPE="image/png"
+  export MOCK_GDBUS_PRIMARY_RESULT="fail"
+  export MOCK_GDBUS_STANDARD_RESULT="fail"
+  export MOCK_GDBUS_FALLBACK_RESULT="fail"
+  start_system_socket
+  start_host_socket
+
+  if run_sync; then
+    echo "Expected sync to fail when every address is refused"
+    return 1
+  fi
+
+  local address
+  for address in primary standard fallback; do
+    if [[ "$(count_lines_containing "($address)" "$STDERR_FILE")" != 1 ]]; then
+      echo "Expected one gdbus error for the $address address"
+      cat "$STDERR_FILE"
+      return 1
+    fi
+  done
+  assert_contains "Unable to reach system D-Bus to set AccountsService icon." "$STDERR_FILE"
 }
 
 test_failure_unsupported_mime() {
@@ -207,6 +337,10 @@ run_test() {
 
 run_test test_success_primary_dbus_and_file_writes
 run_test test_success_fallback_dbus
+run_test test_success_standard_socket_when_default_address_fails
+run_test test_host_socket_is_tried_after_the_standard_socket
+run_test test_host_socket_that_is_the_standard_socket_is_tried_once
+run_test test_failure_reports_each_gdbus_error_once
 run_test test_failure_unsupported_mime
 run_test test_failure_unreachable_dbus
 run_test test_oversized_avatar_is_fetched_smaller
