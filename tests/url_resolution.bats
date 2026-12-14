@@ -75,6 +75,22 @@ teardown() { teardown_mocks; }
   [[ "$(curl_calls)" == *"?s=512&"* ]]
 }
 
+@test "url: GRAVATAR_SIZE with a leading zero is read in base 10" {
+  export GRAVATAR_EMAIL="user@example.com"
+  export GRAVATAR_SIZE="010"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$(curl_calls)" == *"?s=10&"* ]]
+}
+
+@test "url: GRAVATAR_SIZE that wraps around in bash arithmetic is refused" {
+  export GRAVATAR_EMAIL="user@example.com"
+  export GRAVATAR_SIZE="18446744073709551617"
+  run "$SCRIPT"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Invalid GRAVATAR_SIZE: 18446744073709551617"* ]]
+}
+
 @test "url: email path respects GRAVATAR_DEFAULT" {
   export GRAVATAR_EMAIL="user@example.com"
   export GRAVATAR_DEFAULT="identicon"

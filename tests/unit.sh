@@ -178,6 +178,30 @@ PROVIDER_URL=""
 assert_fails "empty identity reports failure" gravatar_resolve_url "" "" 512 mp
 
 # ---------------------------------------------------------------------------
+# display.sh — parse_avatar_size (GRAVATAR_SIZE)
+# ---------------------------------------------------------------------------
+
+# Every valid size, with and without leading zeros: bash arithmetic would read
+# "010" as octal 8 and reject "08" with "value too great for base".
+mismatches=0
+for (( n = 1; n <= 2048; n++ )); do
+  for spelled in "$n" "0$n" "00$n"; do
+    got="$(parse_avatar_size "$spelled" 2>/dev/null)" || got="rejected"
+    if [[ "$got" != "$n" ]]; then
+      (( mismatches++ )) || true
+      (( mismatches <= 5 )) && echo "  parse_avatar_size '$spelled' gave '$got', want '$n'"
+    fi
+  done
+done
+assert_equals "parse_avatar_size reads 1-2048 in base 10, leading zeros too" 0 "$mismatches"
+
+for bad in "" 0 00 2049 4096 99999 \
+  18446744073709551617 99999999999999999999 \
+  -1 +5 " 5" "5 " 1e3 0x10 "5 6" abc; do
+  assert_fails "parse_avatar_size rejects '$bad'" parse_avatar_size "$bad"
+done
+
+# ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------
 
