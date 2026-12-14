@@ -2,7 +2,9 @@
 # display.sh — screen and DPI detection for avatar size selection
 #
 # Exports:
-#   detect_avatar_size  → prints an integer pixel size to stdout
+#   detect_avatar_size       → prints an integer pixel size to stdout
+#   parse_avatar_size <text> → prints <text> as a size in 1-2048, in base 10;
+#                              returns non-zero when it is not one
 
 detect_avatar_size() {
   local max_dim scale_factor text_scale base_size detected_size
@@ -58,4 +60,16 @@ detect_avatar_size() {
     print v
   }')"
   printf '%s' "$detected_size"
+}
+
+# Bash arithmetic reads "010" as octal 8, rejects "08" ("value too great for
+# base") and wraps numbers past 2^63, so the digits are bounded first and then
+# read in base 10. Leading zeros are allowed; signs, spaces and other bases
+# are not.
+parse_avatar_size() {
+  local value="$1"
+  [[ "$value" =~ ^0*[1-9][0-9]{0,3}$ ]] || return 1
+  value=$((10#$value))
+  (( value <= 2048 )) || return 1
+  printf '%s' "$value"
 }

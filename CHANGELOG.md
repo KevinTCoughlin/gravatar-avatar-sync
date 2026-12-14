@@ -34,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `GRAVATAR_SIZE` is read in base 10. Bash arithmetic read `010` as octal 8
+  (the URL asked for 10, the size checks used 8), rejected `08` and `09` with
+  "value too great for base", and wrapped very large numbers, so
+  `18446744073709551617` passed the 1-2048 check as 1. Leading zeros are
+  still accepted.
 - Setting the AccountsService icon no longer depends on where `gdbus` was
   built to look for the system bus. Homebrew's `gdbus` on Linux, when it comes
   first on `PATH`, looks for the bus socket under Homebrew's own prefix and
