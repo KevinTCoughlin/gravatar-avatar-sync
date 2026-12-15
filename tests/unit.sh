@@ -202,6 +202,219 @@ for bad in "" 0 00 2049 4096 99999 \
 done
 
 # ---------------------------------------------------------------------------
+# fetch.sh — http_curl transport policy
+# ---------------------------------------------------------------------------
+
+# shellcheck source=../lib/gravatar-avatar-sync/fetch.sh
+source "$LIB_DIR/fetch.sh"
+# shellcheck source=../lib/gravatar-avatar-sync/update.sh
+source "$LIB_DIR/update.sh"
+
+UNIT_TMP="$(mktemp -d)"
+trap 'chmod -R u+w "$UNIT_TMP" 2>/dev/null; rm -rf "$UNIT_TMP"' EXIT
+
+curl_args=""
+# shellcheck disable=SC2329 # called by http_curl
+curl() { curl_args="$*"; }
+GRAVATAR_CURL_MAX_TIME=7 http_curl "https://example.com/x" -o out
+for flag in "--fail" "--proto =https" "--proto-redir =https" "--max-time 7" \
+  "--max-filesize 10485760" "https://example.com/x -o out"; do
+  if [[ " $curl_args " == *" $flag "* ]]; then
+    pass_test "http_curl passes '$flag'"
+  else
+    echo "  args: $curl_args"
+    fail_test "http_curl passes '$flag'"
+  fi
+done
+unset -f curl
+
+# ---------------------------------------------------------------------------
+# fetch.sh — fetch_avatar_fitting halves the size until the icon fits
+# ---------------------------------------------------------------------------
+
+# Stand-ins for the provider and the download: the "avatar" is as many bytes
+# as AVATAR_BYTES_AT_<size> says, or ICON_MAX_BYTES when unset.
+requested_sizes=""
+# shellcheck disable=SC2329 # called by fetch_avatar_fitting
+stub_resolve() {
+  requested_sizes+="$3 "
+  [[ -z "${STUB_RESOLVE_FAILS:-}" ]] || return 1
+  PROVIDER_URL="https://cdn.example/avatar?s=$3"
+}
+# shellcheck disable=SC2329 # called by fetch_avatar_fitting
+fetch_avatar() {
+  [[ -z "${STUB_FETCH_FAILS:-}" ]] || return 1
+  local size="${1##*s=}" var
+  var="AVATAR_BYTES_AT_${size}"
+  head -c "${!var:-$ICON_MAX_BYTES}" /dev/zero >"$2"
+}
+
+fitting() {
+  requested_sizes=""
+  FETCHED_SIZE=""
+  fetch_avatar_fitting stub_resolve user "" "$1" mp "$UNIT_TMP/avatar" 2>"$UNIT_TMP/fitting.err"
+}
+
+fitting 2048
+assert_equals "an icon of exactly 1 MiB is accepted at the first size" "2048|2048 " \
+  "$FETCHED_SIZE|$requested_sizes"
+
+AVATAR_BYTES_AT_2048=$(( ICON_MAX_BYTES + 1 )) AVATAR_BYTES_AT_1024=2000000 fitting 2048
+assert_equals "an oversized icon is fetched again at half the size" "512|2048 1024 512 " \
+  "$FETCHED_SIZE|$requested_sizes"
+
+AVATAR_BYTES_AT_300=2000000 fitting 300
+assert_equals "halving below 256 is clamped to 256" "256|300 256 " "$FETCHED_SIZE|$requested_sizes"
+
+rc=0
+AVATAR_BYTES_AT_512=2000000 AVATAR_BYTES_AT_256=2000000 fitting 512 || rc=$?
+assert_equals "an icon still too large at 256 is an error" "1|512 256 " "$rc|$requested_sizes"
+if grep -q "still 2000000 bytes at size 256" "$UNIT_TMP/fitting.err"; then
+  pass_test "giving up says how large the icon still is"
+else
+  cat "$UNIT_TMP/fitting.err"
+  fail_test "giving up says how large the icon still is"
+fi
+
+rc=0
+AVATAR_BYTES_AT_128=2000000 fitting 128 || rc=$?
+assert_equals "a size already at or below 256 is not retried" "1|128 " "$rc|$requested_sizes"
+
+rc=0
+STUB_RESOLVE_FAILS=1 fitting 512 || rc=$?
+assert_equals "a provider failure is an error" "1" "$rc"
+rc=0
+STUB_FETCH_FAILS=1 fitting 512 || rc=$?
+assert_equals "a download failure is an error" "1|512 " "$rc|$requested_sizes"
+
+unset -f stub_resolve fetch_avatar
+# shellcheck source=../lib/gravatar-avatar-sync/fetch.sh
+source "$LIB_DIR/fetch.sh"
+
+# ---------------------------------------------------------------------------
+# fetch.sh — validate_mime
+# ---------------------------------------------------------------------------
+
+printf '\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89' >"$UNIT_TMP/i.png"
+printf '\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00' >"$UNIT_TMP/i.jpg"
+printf 'GIF89a\x01\x00\x01\x00\x00\x00\x00;' >"$UNIT_TMP/i.gif"
+printf 'RIFF\x1a\x00\x00\x00WEBPVP8L\x0d\x00\x00\x00\x2f\x00\x00\x00\x10\x07\x10\x11\x11\x88\x88\xfe\x07\x00' >"$UNIT_TMP/i.webp"
+for ext in png jpg gif webp; do
+  assert_equals "validate_mime detects $ext" "$ext" "$(validate_mime "$UNIT_TMP/i.$ext")"
+done
+# An HTML error page served with a 200 must not be installed as the icon.
+printf '<!doctype html><title>Not found</title>' >"$UNIT_TMP/i.html"
+assert_fails "validate_mime rejects an HTML page" validate_mime "$UNIT_TMP/i.html"
+: >"$UNIT_TMP/empty"
+assert_fails "validate_mime rejects an empty download" validate_mime "$UNIT_TMP/empty"
+
+# ---------------------------------------------------------------------------
+# update.sh — install_file_if_changed / write_local_files
+# ---------------------------------------------------------------------------
+
+printf 'one' >"$UNIT_TMP/src1"
+printf 'two' >"$UNIT_TMP/src2"
+dest="$UNIT_TMP/new/dir/avatar.png"
+
+rc=0; install_file_if_changed "$UNIT_TMP/src1" "$dest" || rc=$?
+assert_equals "install into a missing directory writes the file" "0|one" "$rc|$(cat "$dest")"
+assert_equals "installed file is mode 0644" "644" "$(stat -c '%a' "$dest")"
+rc=0; install_file_if_changed "$UNIT_TMP/src1" "$dest" || rc=$?
+assert_equals "installing the same contents again reports unchanged" "1" "$rc"
+rc=0; install_file_if_changed "$UNIT_TMP/src2" "$dest" || rc=$?
+assert_equals "different contents replace the file" "0|two" "$rc|$(cat "$dest")"
+
+if (( EUID != 0 )); then
+  chmod a-w "$UNIT_TMP/new/dir"
+  rc=0; install_file_if_changed "$UNIT_TMP/src1" "$dest" 2>/dev/null || rc=$?
+  chmod u+w "$UNIT_TMP/new/dir"
+  assert_equals "an unwritable directory is a write failure and keeps the old file" "2|two" \
+    "$rc|$(cat "$dest")"
+  assert_equals "a failed install leaves no staged file" "avatar.png" \
+    "$(ls -A "$UNIT_TMP/new/dir")"
+fi
+
+real_home="$HOME"
+HOME="$UNIT_TMP/home"
+mkdir -p "$HOME"
+final="$UNIT_TMP/avatars/me.png"
+rc=0; write_local_files "$UNIT_TMP/src1" "$final" || rc=$?
+assert_equals "first write reports a change and mirrors ~/.face and ~/.face.icon" "0|one|one|one" \
+  "$rc|$(cat "$final")|$(cat "$HOME/.face")|$(cat "$HOME/.face.icon")"
+
+# A mirror that went missing is restored, but the avatar itself is unchanged.
+rm "$HOME/.face.icon"
+rc=0; write_local_files "$UNIT_TMP/src1" "$final" || rc=$?
+assert_equals "a restored mirror alone reports no change" "1|one" "$rc|$(cat "$HOME/.face.icon")"
+
+# Many desktops link ~/.face.icon to ~/.face; that link must survive.
+rm "$HOME/.face.icon"
+ln -s .face "$HOME/.face.icon"
+rc=0; write_local_files "$UNIT_TMP/src2" "$final" || rc=$?
+assert_equals "an update through a ~/.face.icon symlink keeps the link" "0|two|link" \
+  "$rc|$(cat "$HOME/.face.icon")|$([[ -L "$HOME/.face.icon" ]] && echo link)"
+
+if (( EUID != 0 )); then
+  chmod a-w "$HOME"
+  rc=0; write_local_files "$UNIT_TMP/src1" "$final" 2>/dev/null || rc=$?
+  chmod u+w "$HOME"
+  assert_equals "a mirror that cannot be written is a write failure" "2" "$rc"
+fi
+HOME="$real_home"
+
+# ---------------------------------------------------------------------------
+# update.sh — update_accounts_service falls back across bus addresses
+# ---------------------------------------------------------------------------
+
+make_socket() {
+  python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$1"
+}
+
+# gdbus stand-in: succeeds only on the address named by GDBUS_OK_ON
+# ("default" for no DBUS_SYSTEM_BUS_ADDRESS), and logs each address it was
+# given (to a file: it runs inside a command substitution).
+gdbus_log="$UNIT_TMP/gdbus.log"
+# shellcheck disable=SC2329 # called by _set_icon_file
+gdbus() {
+  local address="${DBUS_SYSTEM_BUS_ADDRESS:-default}"
+  printf '%s;' "$address" >>"$gdbus_log"
+  [[ "$address" == "${GDBUS_OK_ON:-}" ]] && return 0
+  echo "Error: Could not connect: No such file or directory" >&2
+  return 1
+}
+
+calls_reset() { : >"$gdbus_log"; }
+sys_sock="$UNIT_TMP/system.sock"
+host_sock="$UNIT_TMP/host.sock"
+
+calls_reset
+SYSTEM_DBUS_SOCKET="$sys_sock" HOST_DBUS_SOCKET="$host_sock" GDBUS_OK_ON=default \
+  update_accounts_service /x.png
+assert_equals "the default bus is tried first" "default;" "$(cat "$gdbus_log")"
+
+rc=0; calls_reset
+SYSTEM_DBUS_SOCKET="$sys_sock" HOST_DBUS_SOCKET="$host_sock" \
+  update_accounts_service /x.png 2>"$UNIT_TMP/bus.err" || rc=$?
+assert_equals "with no sockets present only the default bus is tried" "1|default;" "$rc|$(cat "$gdbus_log")"
+
+make_socket "$sys_sock"
+make_socket "$host_sock"
+rc=0; calls_reset
+SYSTEM_DBUS_SOCKET="$sys_sock" HOST_DBUS_SOCKET="$host_sock" GDBUS_OK_ON="unix:path=$host_sock" \
+  update_accounts_service /x.png || rc=$?
+assert_equals "the host socket is the last fallback" \
+  "0|default;unix:path=$sys_sock;unix:path=$host_sock;" "$rc|$(cat "$gdbus_log")"
+
+rc=0; calls_reset
+SYSTEM_DBUS_SOCKET="$sys_sock" HOST_DBUS_SOCKET="$sys_sock" \
+  update_accounts_service /x.png 2>"$UNIT_TMP/bus.err" || rc=$?
+assert_equals "a host socket that is the system socket is not tried twice" \
+  "1|default;unix:path=$sys_sock;" "$rc|$(cat "$gdbus_log")"
+assert_equals "each distinct error is printed once" "1" \
+  "$(grep -c 'Could not connect' "$UNIT_TMP/bus.err")"
+unset -f gdbus
+
+# ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------
 
