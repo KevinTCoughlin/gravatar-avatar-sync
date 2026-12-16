@@ -29,6 +29,13 @@
 #   2. Implement libravatar_resolve_url() following the contract above.
 #   3. Set GRAVATAR_PROVIDER=libravatar in the environment or a config file.
 
+# Percent-encodes a query-parameter value. The default style may be a custom
+# image URL, which Gravatar expects URL-encoded; its own "?" and "&" would
+# otherwise become parameters of the avatar URL. Named styles pass unchanged.
+_gravatar_uri_encode() {
+  jq -rn --arg value "$1" '$value | @uri'
+}
+
 # Appends the size and default-style query parameters to an arbitrary photo URL.
 _gravatar_append_params() {
   local url="$1" size="$2" default_style="$3"
@@ -53,8 +60,9 @@ gravatar_resolve_url() {
   local username="$1"
   local email="$2"
   local size="$3"
-  local default_style="$4"
+  local default_style
   local url=""
+  default_style="$(_gravatar_uri_encode "$4")" || return 1
 
   if [[ -n "$username" ]]; then
     local profile_url profile_json

@@ -88,7 +88,7 @@ printf '%s\n' 'your-email@example.com' > ~/.config/gravatar-avatar-sync/email
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `GRAVATAR_DEFAULT` | `mp` | Fallback image style when no avatar exists (see [Gravatar docs](https://docs.gravatar.com/api/avatars/images/)) |
+| `GRAVATAR_DEFAULT` | `mp` | Fallback image style when no avatar exists, or an `https://` image URL (URL-encoded for you; see [Gravatar docs](https://docs.gravatar.com/api/avatars/images/)) |
 | `GRAVATAR_SIZE` | auto-detected | Force a fixed pixel size (max `2048`) |
 | `GRAVATAR_PROVIDER` | `gravatar` | Name of the active provider (see [Adding a new provider](#adding-a-new-provider)) |
 | `GRAVATAR_CURL_CONNECT_TIMEOUT` | `10` | Curl connect timeout (seconds) |

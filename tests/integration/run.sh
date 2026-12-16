@@ -323,6 +323,82 @@ test_failure_avatar_too_large_at_every_size() {
   fi
 }
 
+# Every request is HTTPS with --fail, and the address only ever leaves the
+# machine as its hash: never in an argument that `ps` would show.
+test_email_path_curl_policy_and_privacy() {
+  setup_case_env
+  unset GRAVATAR_USERNAME
+  export GRAVATAR_EMAIL=$' Someone.Test@Example.ORG \r'
+  export MOCK_MIME_TYPE="image/png"
+  export MOCK_GDBUS_PRIMARY_RESULT="success"
+
+  run_sync || return 1
+
+  local argv_log="$MOCK_STATE_DIR/curl-argv.log" hash line
+  assert_file_exists "$argv_log" || return 1
+  while IFS= read -r line; do
+    for flag in "--fail " "--proto =https " "--proto-redir =https " "--max-filesize "; do
+      if [[ "$line" != *"$flag"* ]]; then
+        echo "curl call without '$flag': $line"
+        return 1
+      fi
+    done
+    if [[ "$line" == *"http://"* ]]; then
+      echo "plain-HTTP URL passed to curl: $line"
+      return 1
+    fi
+  done <"$argv_log"
+  if grep -Fiq "someone.test" "$argv_log"; then
+    echo "e-mail address reached curl's command line"
+    cat "$argv_log"
+    return 1
+  fi
+  hash="$(printf '%s' "someone.test@example.org" | md5sum | awk '{print $1}')"
+  assert_contains "https://www.gravatar.com/avatar/${hash}?s=512&d=mp" "$MOCK_STATE_DIR/curl-images.log" || return 1
+}
+
+# Gravatar takes a custom default image as a URL-encoded URL. Unencoded, its
+# own query string split into parameters: here "&s=9" overrode the size.
+test_custom_default_image_url_is_encoded() {
+  setup_case_env
+  unset GRAVATAR_USERNAME
+  export GRAVATAR_EMAIL="someone@example.org"
+  export GRAVATAR_DEFAULT="https://example.com/fallback image.png?v=1&s=9"
+  export MOCK_MIME_TYPE="image/png"
+  export MOCK_GDBUS_PRIMARY_RESULT="success"
+
+  run_sync || return 1
+
+  assert_contains "?s=512&d=https%3A%2F%2Fexample.com%2Ffallback%20image.png%3Fv%3D1%26s%3D9" \
+    "$MOCK_STATE_DIR/curl-images.log" || return 1
+  if grep -Fq "&s=9" "$MOCK_STATE_DIR/curl-images.log"; then
+    echo "GRAVATAR_DEFAULT's query string leaked into the avatar URL"
+    cat "$MOCK_STATE_DIR/curl-images.log"
+    return 1
+  fi
+}
+
+# The download is staged in a mktemp file that the EXIT trap removes, on
+# success and on failure alike.
+test_no_temp_files_left_behind() {
+  setup_case_env
+  export MOCK_GDBUS_PRIMARY_RESULT="success"
+  export MOCK_MIME_TYPE="image/png"
+  run_sync || return 1
+  export MOCK_MIME_TYPE="text/html"
+  if run_sync; then
+    echo "Expected an HTML download to fail"
+    return 1
+  fi
+  local leftovers
+  leftovers="$(find "$HOME" "$XDG_DATA_HOME" -name '.*.??????' -print)"
+  if [[ -n "$leftovers" ]]; then
+    echo "Temporary files left behind:"
+    printf '%s\n' "$leftovers"
+    return 1
+  fi
+}
+
 # A test runs as the condition of an `if`, where bash ignores `set -e`, so
 # every step that can fail a test ends in `|| return 1`.
 run_test() {
@@ -347,6 +423,9 @@ run_test test_failure_unsupported_mime
 run_test test_failure_unreachable_dbus
 run_test test_oversized_avatar_is_fetched_smaller
 run_test test_failure_avatar_too_large_at_every_size
+run_test test_email_path_curl_policy_and_privacy
+run_test test_custom_default_image_url_is_encoded
+run_test test_no_temp_files_left_behind
 
 if [[ "$fail_count" -gt 0 ]]; then
   echo

@@ -34,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `GRAVATAR_DEFAULT` is URL-encoded in the avatar URL. A custom default image
+  URL used to be pasted in raw, so its own `?`/`&` parameters became avatar
+  parameters (`…?v=1&s=9` overrode the requested size) and a space made curl
+  reject the URL.
 - `GRAVATAR_SIZE` is read in base 10. Bash arithmetic read `010` as octal 8
   (the URL asked for 10, the size checks used 8), rejected `08` and `09` with
   "value too great for base", and wrapped very large numbers, so

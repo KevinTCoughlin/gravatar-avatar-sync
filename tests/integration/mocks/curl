@@ -4,6 +4,11 @@ set -euo pipefail
 output_file=""
 url=""
 
+# Every call's full argv, so tests can check the transport flags and that no
+# identity ever reaches the command line.
+printf '%q ' "$@" >>"${MOCK_STATE_DIR:-/dev/null}/curl-argv.log"
+printf '\n' >>"${MOCK_STATE_DIR:-/dev/null}/curl-argv.log"
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -o)
