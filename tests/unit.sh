@@ -94,6 +94,8 @@ assert_equals "email already clean"             "me@here.net"      "$(normalize_
 # implementation must not.
 assert_equals "email with a quote is not mangled" "o'brien@example.com" \
   "$(normalize_email "  O'Brien@Example.com ")"
+# A config file saved with CRLF line endings, or indented with a tab.
+assert_equals "email CR and tab stripped" "a@b.com" "$(normalize_email $'\tA@B.com\r')"
 
 # ---------------------------------------------------------------------------
 # identity.sh — validation guards against URL/path injection
@@ -176,6 +178,15 @@ assert_equals "email path sets SOURCE_LABEL" "myemailaddress@example.com" "$SOUR
 
 PROVIDER_URL=""
 assert_fails "empty identity reports failure" gravatar_resolve_url "" "" 512 mp
+
+# A custom default image is a URL, sent URL-encoded as Gravatar requires.
+PROVIDER_URL=""
+gravatar_resolve_url "" "a@b.com" 256 "https://example.com/d.png?v=1&s=9"
+assert_equals "custom default image URL is encoded" \
+  "https://www.gravatar.com/avatar/$(printf '%s' a@b.com | md5sum | awk '{print $1}')?s=256&d=https%3A%2F%2Fexample.com%2Fd.png%3Fv%3D1%26s%3D9" \
+  "$PROVIDER_URL"
+assert_equals "named default styles are unchanged" "https://example.com/p.jpg?s=256&d=identicon" \
+  "$(_gravatar_append_params "https://example.com/p.jpg" 256 identicon)"
 
 # ---------------------------------------------------------------------------
 # display.sh — parse_avatar_size (GRAVATAR_SIZE)
