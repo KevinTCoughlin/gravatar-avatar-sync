@@ -134,6 +134,10 @@ assert_equals "falls back to thumbnailUrl when photos are absent" \
   "https://example.com/thumb.jpg" \
   "$(_gravatar_photo_url_from_profile '{"entry":[{"thumbnailUrl":"https:\/\/example.com\/thumb.jpg"}]}')"
 
+assert_equals "falls back to thumbnailUrl when photos[0].value is empty" \
+  "https://example.com/thumb.jpg" \
+  "$(_gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":""}],"thumbnailUrl":"https:\/\/example.com\/thumb.jpg"}]}')"
+
 # Pretty-printed JSON broke the previous grep-based parser.
 assert_equals "pretty-printed profile JSON is parsed" \
   "https://example.com/photo.jpg" \
