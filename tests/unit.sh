@@ -77,6 +77,19 @@ else
   fail_test "detect_avatar_size returns an integer"
 fi
 
+# When xrandr is installed and DISPLAY is set but unreachable, a failing
+# xrandr --current must not abort detect_avatar_size under set -euo pipefail.
+rc=0
+size="$(bash -c "
+  set -euo pipefail
+  source '$DISPLAY_LIB'
+  xrandr() { return 1; }
+  gsettings() { return 1; }
+  DISPLAY=:99
+  detect_avatar_size
+")" || rc=$?
+assert_equals "detect_avatar_size falls back when xrandr fails under pipefail" "0|1024" "$rc|$size"
+
 # ---------------------------------------------------------------------------
 # identity.sh — trim / normalize_email
 # ---------------------------------------------------------------------------

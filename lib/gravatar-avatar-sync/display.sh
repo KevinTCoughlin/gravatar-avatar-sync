@@ -26,7 +26,7 @@ detect_avatar_size() {
         }
       }
       END { if (m > 0) print m }
-    ')"
+    ' || true)"
   fi
 
   if command -v gsettings >/dev/null 2>&1; then
