@@ -50,27 +50,29 @@ resolve_identity() {
   local email_arg="${1:-}"
 
   # USERNAME: env var already assigned by caller → config file fallback
-  if [[ -z "${USERNAME:-}" && -f "${USERNAME_CONFIG_FILE:-}" ]]; then
-    USERNAME="$(<"$USERNAME_CONFIG_FILE")"
-  fi
   USERNAME="$(trim "${USERNAME:-}")"
+  if [[ -z "$USERNAME" && -f "${USERNAME_CONFIG_FILE:-}" ]]; then
+    USERNAME="$(trim "$(<"$USERNAME_CONFIG_FILE")")"
+  fi
 
   if [[ -n "$USERNAME" ]]; then
     validate_username "$USERNAME" || return 1
     return 0
   fi
 
-  # EMAIL is only needed when USERNAME is empty
-  if [[ -n "$email_arg" ]]; then
-    EMAIL="$email_arg"
-  elif [[ -n "${GRAVATAR_EMAIL:-}" ]]; then
-    EMAIL="$GRAVATAR_EMAIL"
-  elif [[ -f "${EMAIL_CONFIG_FILE:-}" ]]; then
-    EMAIL="$(<"$EMAIL_CONFIG_FILE")"
-  else
-    EMAIL="$(git config --global --get user.email || true)"
+  # EMAIL is only needed when USERNAME is empty. Normalize each candidate before
+  # accepting it so a whitespace-only value or empty config file falls through
+  # to the next source in precedence order.
+  EMAIL="$(normalize_email "$email_arg")"
+  if [[ -z "$EMAIL" && -n "${GRAVATAR_EMAIL:-}" ]]; then
+    EMAIL="$(normalize_email "$GRAVATAR_EMAIL")"
   fi
-  EMAIL="$(normalize_email "${EMAIL:-}")"
+  if [[ -z "$EMAIL" && -f "${EMAIL_CONFIG_FILE:-}" ]]; then
+    EMAIL="$(normalize_email "$(<"$EMAIL_CONFIG_FILE")")"
+  fi
+  if [[ -z "$EMAIL" ]]; then
+    EMAIL="$(normalize_email "$(git config --global --get user.email || true)")"
+  fi
 
   if [[ -n "$EMAIL" ]]; then
     validate_email "$EMAIL" || return 1

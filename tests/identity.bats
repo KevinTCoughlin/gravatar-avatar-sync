@@ -134,6 +134,41 @@ teardown() { teardown_mocks; }
 }
 
 # ---------------------------------------------------------------------------
+# Whitespace / empty higher-priority source fallback tests
+# ---------------------------------------------------------------------------
+
+@test "identity: whitespace-only GRAVATAR_USERNAME falls back to username config file" {
+  export GRAVATAR_USERNAME="   "
+  mkdir -p "$TEST_HOME/.config/gravatar-avatar-sync"
+  printf '%s\n' 'fileuser' > "$TEST_HOME/.config/gravatar-avatar-sync/username"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$(curl_calls)" == *"https://gravatar.com/fileuser.json"* ]]
+}
+
+@test "identity: whitespace-only GRAVATAR_EMAIL falls back to email config file" {
+  export GRAVATAR_EMAIL="   "
+  mkdir -p "$TEST_HOME/.config/gravatar-avatar-sync"
+  printf '%s\n' 'cfg@example.com' > "$TEST_HOME/.config/gravatar-avatar-sync/email"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  local cfg_hash
+  cfg_hash="$(printf '%s' "cfg@example.com" | md5sum | awk '{print $1}')"
+  [[ "$(curl_calls)" == *"gravatar.com/avatar/$cfg_hash"* ]]
+}
+
+@test "identity: empty email config file falls back to git config email" {
+  mkdir -p "$TEST_HOME/.config/gravatar-avatar-sync"
+  printf '   \n' > "$TEST_HOME/.config/gravatar-avatar-sync/email"
+  export MOCK_GIT_EMAIL="git@example.com"
+  run "$SCRIPT"
+  [ "$status" -eq 0 ]
+  local git_hash
+  git_hash="$(printf '%s' "git@example.com" | md5sum | awk '{print $1}')"
+  [[ "$(curl_calls)" == *"gravatar.com/avatar/$git_hash"* ]]
+}
+
+# ---------------------------------------------------------------------------
 # Negative-case test
 # ---------------------------------------------------------------------------
 
