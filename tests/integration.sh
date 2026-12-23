@@ -243,6 +243,25 @@ assert_contains "whitespace GRAVATAR_USERNAME falls back to username config: use
 rm -f "$MOCK_DIR/git"
 
 # ---------------------------------------------------------------------------
+# Scenario 4c: failing xrandr does not abort auto-detected size under pipefail
+# ---------------------------------------------------------------------------
+
+install_mock xrandr 'echo "Cant open display :99" >&2; exit 1'
+xrandr_status=0
+xrandr_output="$(env -u GRAVATAR_EMAIL -u GRAVATAR_USERNAME -u GRAVATAR_SIZE -u GRAVATAR_DEFAULT \
+  -u GRAVATAR_PROVIDER \
+  DISPLAY=":99" \
+  GRAVATAR_EMAIL="test@example.com" \
+  HOME="$FAKE_HOME" \
+  XDG_CONFIG_HOME="$FAKE_HOME/.config" \
+  XDG_DATA_HOME="$FAKE_HOME/.local/share" \
+  PATH="$MOCK_DIR:$PATH" \
+  bash -O inherit_errexit "$MAIN_SCRIPT" 2>&1)" || xrandr_status=$?
+assert_equals "failing xrandr with inherit_errexit: exits 0" "0" "$xrandr_status"
+assert_contains "failing xrandr with inherit_errexit: falls back to size=1024" "size=1024" "$xrandr_output"
+rm -f "$MOCK_DIR/xrandr"
+
+# ---------------------------------------------------------------------------
 # Scenario 5: ShellCheck passes on all scripts (lint check as integration test)
 # ---------------------------------------------------------------------------
 

@@ -77,6 +77,34 @@ else
   fail_test "detect_avatar_size returns an integer"
 fi
 
+# Failing xrandr under set -euo pipefail (e.g. stale DISPLAY in headless/SSH
+# or Wayland) must fall back to the default size instead of aborting.
+xrandr_fail_rc=0
+xrandr_fail_size="$(bash -c '
+  set -euo pipefail
+  source "$1"
+  xrandr() { echo "Can'\''t open display :99" >&2; return 1; }
+  DISPLAY=":99" detect_avatar_size
+' _ "$DISPLAY_LIB" 2>/dev/null)" || xrandr_fail_rc=$?
+assert_equals "detect_avatar_size survives failing xrandr under set -euo pipefail" "0|1024" \
+  "$xrandr_fail_rc|$xrandr_fail_size"
+
+# Leading-zero scaling-factor must be read in base 10, not octal.
+octal_scale_rc=0
+octal_scale_out="$(bash -c '
+  set -euo pipefail
+  source "$1"
+  gsettings() {
+    case "$3" in
+      scaling-factor) echo "uint32 08" ;;
+      text-scaling-factor) echo "1.0" ;;
+    esac
+  }
+  DISPLAY="" detect_avatar_size
+' _ "$DISPLAY_LIB" 2>&1)" || octal_scale_rc=$?
+assert_equals "detect_avatar_size parses leading-zero scaling-factor in base 10" "0|2048" \
+  "$octal_scale_rc|$octal_scale_out"
+
 # ---------------------------------------------------------------------------
 # identity.sh — trim / normalize_email
 # ---------------------------------------------------------------------------
