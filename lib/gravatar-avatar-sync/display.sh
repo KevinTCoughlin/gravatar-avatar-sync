@@ -26,14 +26,14 @@ detect_avatar_size() {
         }
       }
       END { if (m > 0) print m }
-    ')"
+    ' || true)"
   fi
 
   if command -v gsettings >/dev/null 2>&1; then
     scale_factor="$(gsettings get org.gnome.desktop.interface scaling-factor 2>/dev/null | awk '{print $NF}' || true)"
     text_scale="$(gsettings get org.gnome.desktop.interface text-scaling-factor 2>/dev/null | awk '{print $NF}' || true)"
     [[ "$scale_factor" =~ ^[0-9]+$ ]] || scale_factor="1"
-    (( scale_factor < 1 )) && scale_factor="1"
+    (( 10#$scale_factor < 1 )) && scale_factor="1"
     [[ "$text_scale" =~ ^[0-9]+([.][0-9]+)?$ ]] || text_scale="1"
     [[ -z "$scale_factor" ]] && scale_factor="1"
     [[ -z "$text_scale" ]] && text_scale="1"

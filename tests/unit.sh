@@ -77,6 +77,34 @@ else
   fail_test "detect_avatar_size returns an integer"
 fi
 
+# Failing xrandr under set -euo pipefail (e.g. stale DISPLAY in headless/SSH
+# or Wayland) must fall back to the default size instead of aborting.
+xrandr_fail_rc=0
+xrandr_fail_size="$(bash -c '
+  set -euo pipefail
+  source "$1"
+  xrandr() { echo "Can'\''t open display :99" >&2; return 1; }
+  DISPLAY=":99" detect_avatar_size
+' _ "$DISPLAY_LIB" 2>/dev/null)" || xrandr_fail_rc=$?
+assert_equals "detect_avatar_size survives failing xrandr under set -euo pipefail" "0|1024" \
+  "$xrandr_fail_rc|$xrandr_fail_size"
+
+# Leading-zero scaling-factor must be read in base 10, not octal.
+octal_scale_rc=0
+octal_scale_out="$(bash -c '
+  set -euo pipefail
+  source "$1"
+  gsettings() {
+    case "$3" in
+      scaling-factor) echo "uint32 08" ;;
+      text-scaling-factor) echo "1.0" ;;
+    esac
+  }
+  DISPLAY="" detect_avatar_size
+' _ "$DISPLAY_LIB" 2>&1)" || octal_scale_rc=$?
+assert_equals "detect_avatar_size parses leading-zero scaling-factor in base 10" "0|2048" \
+  "$octal_scale_rc|$octal_scale_out"
+
 # ---------------------------------------------------------------------------
 # identity.sh — trim / normalize_email
 # ---------------------------------------------------------------------------
@@ -110,6 +138,60 @@ assert_fails    "email without domain dot rejected"  validate_email "user@exampl
 assert_fails    "email with space rejected"          validate_email "user @example.com"
 
 # ---------------------------------------------------------------------------
+# identity.sh — resolve_identity fallback with empty/whitespace sources
+# ---------------------------------------------------------------------------
+
+ID_TMP="$(mktemp -d)"
+
+# Whitespace-only GRAVATAR_USERNAME must fall back to username config file.
+printf 'fileuser\n' >"$ID_TMP/username"
+USERNAME="   "
+EMAIL=""
+USERNAME_CONFIG_FILE="$ID_TMP/username"
+EMAIL_CONFIG_FILE="$ID_TMP/no-email"
+resolve_identity ""
+assert_equals "whitespace USERNAME falls back to username config file" "fileuser" "$USERNAME"
+
+# Whitespace-only CLI arg / GRAVATAR_EMAIL must fall back to email config file.
+printf 'cfg@example.com\n' >"$ID_TMP/email"
+USERNAME=""
+EMAIL=""
+USERNAME_CONFIG_FILE="$ID_TMP/no-username"
+EMAIL_CONFIG_FILE="$ID_TMP/email"
+GRAVATAR_EMAIL="   " resolve_identity "   "
+assert_equals "whitespace CLI arg and GRAVATAR_EMAIL fall back to email config file" "cfg@example.com" "$EMAIL"
+
+# Empty/whitespace email config file must fall back to git config user.email.
+printf '   \n' >"$ID_TMP/empty-email"
+# shellcheck disable=SC2329 # called by resolve_identity
+git() {
+  if [[ "$*" == *"user.email"* ]]; then
+    printf 'git@example.com\n'
+    return 0
+  fi
+  return 1
+}
+USERNAME=""
+EMAIL=""
+USERNAME_CONFIG_FILE="$ID_TMP/no-username"
+EMAIL_CONFIG_FILE="$ID_TMP/empty-email"
+GRAVATAR_EMAIL="" resolve_identity ""
+assert_equals "whitespace-only email config file falls back to git config" "git@example.com" "$EMAIL"
+unset -f git
+
+# Missing git binary must not leak "git: command not found" on stderr.
+no_git_err="$(bash -c '
+  set -euo pipefail
+  source "$1"
+  PATH="/nonexistent"
+  USERNAME="" EMAIL="" USERNAME_CONFIG_FILE="$2" EMAIL_CONFIG_FILE="$3" GRAVATAR_EMAIL=""
+  resolve_identity ""
+' _ "$LIB_DIR/identity.sh" "$ID_TMP/no-username" "$ID_TMP/no-email" 2>&1)"
+assert_equals "missing git produces no stderr noise" "" "$no_git_err"
+
+rm -rf "$ID_TMP"
+
+# ---------------------------------------------------------------------------
 # providers/gravatar.sh — URL construction
 # ---------------------------------------------------------------------------
 
@@ -137,6 +219,20 @@ assert_equals "falls back to thumbnailUrl when photos are absent" \
 assert_equals "falls back to thumbnailUrl when photos[0].value is empty" \
   "https://example.com/thumb.jpg" \
   "$(_gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":""}],"thumbnailUrl":"https:\/\/example.com\/thumb.jpg"}]}')"
+
+assert_equals "uses subsequent photos[].value when photos[0].value is empty" \
+  "https://example.com/photo2.jpg" \
+  "$(_gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":""},{"value":"https:\/\/example.com\/photo2.jpg"}],"thumbnailUrl":"https:\/\/example.com\/thumb.jpg"}]}')"
+
+rc=0
+url="$(_gravatar_photo_url_from_profile '{"entry":[{"photos":"invalid","thumbnailUrl":"https:\/\/example.com\/thumb.jpg"}]}')" || rc=$?
+assert_equals "falls back to thumbnailUrl when photos is not an array" \
+  "0|https://example.com/thumb.jpg" "$rc|$url"
+
+rc=0
+url="$(_gravatar_photo_url_from_profile '"User not found"')" || rc=$?
+assert_equals "valid non-object profile JSON yields empty string instead of parse error" \
+  "0|" "$rc|$url"
 
 # Pretty-printed JSON broke the previous grep-based parser.
 assert_equals "pretty-printed profile JSON is parsed" \

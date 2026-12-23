@@ -47,13 +47,14 @@ validate_email() {
 }
 
 resolve_identity() {
-  local email_arg="${1:-}"
+  local email_arg
+  email_arg="$(trim "${1:-}")"
 
   # USERNAME: env var already assigned by caller → config file fallback
-  if [[ -z "${USERNAME:-}" && -f "${USERNAME_CONFIG_FILE:-}" ]]; then
-    USERNAME="$(<"$USERNAME_CONFIG_FILE")"
-  fi
   USERNAME="$(trim "${USERNAME:-}")"
+  if [[ -z "$USERNAME" && -f "${USERNAME_CONFIG_FILE:-}" ]]; then
+    USERNAME="$(trim "$(<"$USERNAME_CONFIG_FILE")")"
+  fi
 
   if [[ -n "$USERNAME" ]]; then
     validate_username "$USERNAME" || return 1
@@ -61,13 +62,17 @@ resolve_identity() {
   fi
 
   # EMAIL is only needed when USERNAME is empty
+  EMAIL=""
   if [[ -n "$email_arg" ]]; then
     EMAIL="$email_arg"
-  elif [[ -n "${GRAVATAR_EMAIL:-}" ]]; then
-    EMAIL="$GRAVATAR_EMAIL"
-  elif [[ -f "${EMAIL_CONFIG_FILE:-}" ]]; then
-    EMAIL="$(<"$EMAIL_CONFIG_FILE")"
-  else
+  fi
+  if [[ -z "$EMAIL" ]]; then
+    EMAIL="$(trim "${GRAVATAR_EMAIL:-}")"
+  fi
+  if [[ -z "$EMAIL" && -f "${EMAIL_CONFIG_FILE:-}" ]]; then
+    EMAIL="$(trim "$(<"$EMAIL_CONFIG_FILE")")"
+  fi
+  if [[ -z "$EMAIL" ]] && command -v git >/dev/null 2>&1; then
     EMAIL="$(git config --global --get user.email || true)"
   fi
   EMAIL="$(normalize_email "${EMAIL:-}")"
