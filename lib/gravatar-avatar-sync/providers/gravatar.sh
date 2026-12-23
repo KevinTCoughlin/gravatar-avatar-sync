@@ -52,7 +52,7 @@ _gravatar_append_params() {
 _gravatar_photo_url_from_profile() {
   local profile_json="$1" url
   url="$(printf '%s' "$profile_json" |
-    jq -r '.entry[0] | (.photos[0].value? // .thumbnailUrl? // empty)' 2>/dev/null)" || return 1
+    jq -r '[.entry[0].photos[0].value?, .entry[0].thumbnailUrl?] | map(select(type == "string" and length > 0)) | first // empty' 2>/dev/null)" || return 1
   printf '%s' "$url"
 }
 
