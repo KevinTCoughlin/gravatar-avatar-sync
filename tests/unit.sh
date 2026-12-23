@@ -110,6 +110,60 @@ assert_fails    "email without domain dot rejected"  validate_email "user@exampl
 assert_fails    "email with space rejected"          validate_email "user @example.com"
 
 # ---------------------------------------------------------------------------
+# identity.sh — resolve_identity fallback with empty/whitespace sources
+# ---------------------------------------------------------------------------
+
+ID_TMP="$(mktemp -d)"
+
+# Whitespace-only GRAVATAR_USERNAME must fall back to username config file.
+printf 'fileuser\n' >"$ID_TMP/username"
+USERNAME="   "
+EMAIL=""
+USERNAME_CONFIG_FILE="$ID_TMP/username"
+EMAIL_CONFIG_FILE="$ID_TMP/no-email"
+resolve_identity ""
+assert_equals "whitespace USERNAME falls back to username config file" "fileuser" "$USERNAME"
+
+# Whitespace-only CLI arg / GRAVATAR_EMAIL must fall back to email config file.
+printf 'cfg@example.com\n' >"$ID_TMP/email"
+USERNAME=""
+EMAIL=""
+USERNAME_CONFIG_FILE="$ID_TMP/no-username"
+EMAIL_CONFIG_FILE="$ID_TMP/email"
+GRAVATAR_EMAIL="   " resolve_identity "   "
+assert_equals "whitespace CLI arg and GRAVATAR_EMAIL fall back to email config file" "cfg@example.com" "$EMAIL"
+
+# Empty/whitespace email config file must fall back to git config user.email.
+printf '   \n' >"$ID_TMP/empty-email"
+# shellcheck disable=SC2329 # called by resolve_identity
+git() {
+  if [[ "$*" == *"user.email"* ]]; then
+    printf 'git@example.com\n'
+    return 0
+  fi
+  return 1
+}
+USERNAME=""
+EMAIL=""
+USERNAME_CONFIG_FILE="$ID_TMP/no-username"
+EMAIL_CONFIG_FILE="$ID_TMP/empty-email"
+GRAVATAR_EMAIL="" resolve_identity ""
+assert_equals "whitespace-only email config file falls back to git config" "git@example.com" "$EMAIL"
+unset -f git
+
+# Missing git binary must not leak "git: command not found" on stderr.
+no_git_err="$(bash -c '
+  set -euo pipefail
+  source "$1"
+  PATH="/nonexistent"
+  USERNAME="" EMAIL="" USERNAME_CONFIG_FILE="$2" EMAIL_CONFIG_FILE="$3" GRAVATAR_EMAIL=""
+  resolve_identity ""
+' _ "$LIB_DIR/identity.sh" "$ID_TMP/no-username" "$ID_TMP/no-email" 2>&1)"
+assert_equals "missing git produces no stderr noise" "" "$no_git_err"
+
+rm -rf "$ID_TMP"
+
+# ---------------------------------------------------------------------------
 # providers/gravatar.sh — URL construction
 # ---------------------------------------------------------------------------
 

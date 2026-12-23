@@ -207,6 +207,42 @@ assert_contains "unsupported MIME type: exits with error" "Unsupported image typ
 assert_nonzero "unsupported MIME type: exits non-zero" "$mime_status"
 
 # ---------------------------------------------------------------------------
+# Scenario 4b: empty/whitespace higher-priority sources fall back cleanly
+# ---------------------------------------------------------------------------
+
+rm -rf "$FAKE_HOME"
+FAKE_HOME="$(mktemp -d)"
+mkdir -p "$FAKE_HOME/.config/gravatar-avatar-sync"
+printf '   \n' > "$FAKE_HOME/.config/gravatar-avatar-sync/email"
+
+# shellcheck disable=SC2016
+install_mock curl '
+  args=("$@")
+  for i in "${!args[@]}"; do
+    if [[ "${args[$i]}" == "-o" ]]; then
+      printf "\xff\xd8\xff\xe0" > "${args[$((i+1))]}"
+      exit 0
+    fi
+  done
+  printf "%s" "{\"entry\":[{\"photos\":[{\"value\":\"https://example.com/photo.jpg\"}]}]}"
+'
+install_mock file 'echo "image/jpeg"'
+install_mock gdbus 'exit 0'
+install_mock git 'printf "gitfallback@example.com\n"'
+
+fallback_status=0
+fallback_output="$(run_script GRAVATAR_SIZE="256" 2>&1)" || fallback_status=$?
+assert_equals "blank email config falls back to git: exits 0" "0" "$fallback_status"
+assert_contains "blank email config falls back to git: uses git email" "gitfallback@example.com" "$fallback_output"
+
+printf 'cfguser\n' > "$FAKE_HOME/.config/gravatar-avatar-sync/username"
+ws_user_status=0
+ws_user_output="$(run_script GRAVATAR_USERNAME="   " GRAVATAR_SIZE="256" 2>&1)" || ws_user_status=$?
+assert_equals "whitespace GRAVATAR_USERNAME falls back to username config: exits 0" "0" "$ws_user_status"
+assert_contains "whitespace GRAVATAR_USERNAME falls back to username config: uses file user" "cfguser" "$ws_user_output"
+rm -f "$MOCK_DIR/git"
+
+# ---------------------------------------------------------------------------
 # Scenario 5: ShellCheck passes on all scripts (lint check as integration test)
 # ---------------------------------------------------------------------------
 
