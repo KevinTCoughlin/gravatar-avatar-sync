@@ -220,6 +220,20 @@ assert_equals "falls back to thumbnailUrl when photos[0].value is empty" \
   "https://example.com/thumb.jpg" \
   "$(_gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":""}],"thumbnailUrl":"https:\/\/example.com\/thumb.jpg"}]}')"
 
+assert_equals "uses subsequent photos[].value when photos[0].value is empty" \
+  "https://example.com/photo2.jpg" \
+  "$(_gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":""},{"value":"https:\/\/example.com\/photo2.jpg"}],"thumbnailUrl":"https:\/\/example.com\/thumb.jpg"}]}')"
+
+rc=0
+url="$(_gravatar_photo_url_from_profile '{"entry":[{"photos":"invalid","thumbnailUrl":"https:\/\/example.com\/thumb.jpg"}]}')" || rc=$?
+assert_equals "falls back to thumbnailUrl when photos is not an array" \
+  "0|https://example.com/thumb.jpg" "$rc|$url"
+
+rc=0
+url="$(_gravatar_photo_url_from_profile '"User not found"')" || rc=$?
+assert_equals "valid non-object profile JSON yields empty string instead of parse error" \
+  "0|" "$rc|$url"
+
 # Pretty-printed JSON broke the previous grep-based parser.
 assert_equals "pretty-printed profile JSON is parsed" \
   "https://example.com/photo.jpg" \
