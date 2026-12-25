@@ -466,6 +466,15 @@ rc=0; write_local_files "$UNIT_TMP/src2" "$final" || rc=$?
 assert_equals "an update through a ~/.face.icon symlink keeps the link" "0|two|link" \
   "$rc|$(cat "$HOME/.face.icon")|$([[ -L "$HOME/.face.icon" ]] && echo link)"
 
+# The reverse link (~/.face -> .face.icon, common on KDE/SDDM) must survive too.
+rm -f "$HOME/.face" "$HOME/.face.icon"
+cp "$UNIT_TMP/src1" "$final"
+cp "$UNIT_TMP/src1" "$HOME/.face.icon"
+ln -s .face.icon "$HOME/.face"
+rc=0; write_local_files "$UNIT_TMP/src2" "$final" || rc=$?
+assert_equals "an update through a ~/.face symlink keeps the link" "0|two|link" \
+  "$rc|$(cat "$HOME/.face")|$([[ -L "$HOME/.face" ]] && echo link)"
+
 if (( EUID != 0 )); then
   chmod a-w "$HOME"
   rc=0; write_local_files "$UNIT_TMP/src1" "$final" 2>/dev/null || rc=$?
