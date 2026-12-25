@@ -59,8 +59,24 @@ write_local_files() {
     changed=0
   fi
 
+  # Update non-symlink mirrors first so a symlink between ~/.face and
+  # ~/.face.icon in either direction sees the refreshed target and survives.
   local mirror
   for mirror in "$HOME/.face" "$HOME/.face.icon"; do
+    if [[ -L "$mirror" ]]; then
+      continue
+    fi
+    rc=0
+    install_file_if_changed "$final_file" "$mirror" || rc=$?
+    if (( rc > 1 )); then
+      return 2
+    fi
+  done
+
+  for mirror in "$HOME/.face" "$HOME/.face.icon"; do
+    if [[ ! -L "$mirror" ]]; then
+      continue
+    fi
     rc=0
     install_file_if_changed "$final_file" "$mirror" || rc=$?
     if (( rc > 1 )); then
