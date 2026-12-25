@@ -51,6 +51,8 @@ _gravatar_append_params() {
 # Returns non-zero when the document is not parseable JSON.
 _gravatar_photo_url_from_profile() {
   local profile_json="$1" url
+  # jq succeeds without parsing a document when the input is blank.
+  [[ "$profile_json" =~ [^[:space:]] ]] || return 1
   url="$(printf '%s' "$profile_json" |
     jq -r '[(objects | .entry | arrays | .[0] | objects | ((.photos | arrays | .[] | objects | .value), .thumbnailUrl))] | map(select(type == "string" and length > 0)) | first // empty' 2>/dev/null)" || return 1
   printf '%s' "$url"
