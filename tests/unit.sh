@@ -263,6 +263,7 @@ assert_equals "profile without any photo yields empty string" \
 
 assert_fails "invalid profile JSON reports failure" \
   _gravatar_photo_url_from_profile 'not json at all'
+assert_fails "empty profile body reports parse failure" _gravatar_photo_url_from_profile ""
 
 # ---------------------------------------------------------------------------
 # providers/gravatar.sh — email path builds the hashed avatar URL
