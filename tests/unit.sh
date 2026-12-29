@@ -236,6 +236,27 @@ assert_equals "uses subsequent photos[].value when photos[0].value is empty" \
   "https://example.com/photo2.jpg" \
   "$(_gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":""},{"value":"https:\/\/example.com\/photo2.jpg"}],"thumbnailUrl":"https:\/\/example.com\/thumb.jpg"}]}')"
 
+assert_equals "falls back to thumbnailUrl when photos[0].value is whitespace" \
+  "https://example.com/thumb.jpg" \
+  "$(_gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":"   "}],"thumbnailUrl":"https:\/\/example.com\/thumb.jpg"}]}')"
+
+assert_equals "uses subsequent photos[].value when photos[0].value is whitespace" \
+  "https://example.com/photo2.jpg" \
+  "$(_gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":"   "},{"value":"https:\/\/example.com\/photo2.jpg"}]}]}')"
+
+assert_fails "multi-document profile JSON reports parse failure" \
+  _gravatar_photo_url_from_profile $'{"entry":[{"photos":[{"value":"https://a.example/1.jpg"}]}]}\n{"entry":[{"photos":[{"value":"https://b.example/2.jpg"}]}]}'
+
+# Reject profile photo URLs containing embedded newlines or control characters.
+# shellcheck disable=SC2329 # called by gravatar_resolve_url
+http_get_body() {
+  printf '%s' '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\nbad"}]}]}'
+}
+PROVIDER_URL=""
+assert_fails "gravatar_resolve_url rejects photo URL with newline" \
+  gravatar_resolve_url alice "" 512 mp
+unset -f http_get_body
+
 rc=0
 url="$(_gravatar_photo_url_from_profile '{"entry":[{"photos":"invalid","thumbnailUrl":"https:\/\/example.com\/thumb.jpg"}]}')" || rc=$?
 assert_equals "falls back to thumbnailUrl when photos is not an array" \
