@@ -38,7 +38,7 @@ install_file_if_changed() {
     rm -f "$staged"
     return 2
   fi
-  if ! mv -f "$staged" "$dest"; then
+  if ! mv -fT "$staged" "$dest"; then
     rm -f "$staged"
     return 2
   fi
