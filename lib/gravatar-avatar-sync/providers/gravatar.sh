@@ -36,13 +36,18 @@ _gravatar_uri_encode() {
   jq -rn --arg value "$1" '$value | @uri'
 }
 
-# Appends the size and default-style query parameters to an arbitrary photo URL.
+# Appends the size and default-style query parameters to an arbitrary photo URL,
+# keeping any #fragment at the end as RFC 3986 requires.
 _gravatar_append_params() {
-  local url="$1" size="$2" default_style="$3"
-  if [[ "$url" == *\?* ]]; then
-    printf '%s&s=%s&d=%s' "$url" "$size" "$default_style"
+  local url="$1" size="$2" default_style="$3" base="$1" fragment=""
+  if [[ "$url" == *#* ]]; then
+    base="${url%%#*}"
+    fragment="#${url#*#}"
+  fi
+  if [[ "$base" == *\?* ]]; then
+    printf '%s&s=%s&d=%s%s' "$base" "$size" "$default_style" "$fragment"
   else
-    printf '%s?s=%s&d=%s' "$url" "$size" "$default_style"
+    printf '%s?s=%s&d=%s%s' "$base" "$size" "$default_style" "$fragment"
   fi
 }
 
