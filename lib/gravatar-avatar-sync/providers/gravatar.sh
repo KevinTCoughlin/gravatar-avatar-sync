@@ -53,13 +53,31 @@ _gravatar_append_params() {
 
 # Extracts the photo URL from a Gravatar profile JSON document.
 # Prefers the explicit photos[].value, falling back to thumbnailUrl.
-# Returns non-zero when the document is not parseable JSON.
+# Returns 1 when the document is not parseable JSON and 2 when the selected
+# photo URL contains whitespace or control characters (checked inside jq before
+# bash command substitution can drop trailing newlines or NUL bytes).
 _gravatar_photo_url_from_profile() {
-  local profile_json="$1" url
+  local profile_json="$1" url rc=0
   # jq succeeds without parsing a document when the input is blank.
   [[ "$profile_json" =~ [^[:space:]] ]] || return 1
   url="$(printf '%s' "$profile_json" |
-    jq -rs 'if length != 1 then error("expected single JSON document") else (.[0] | [(objects | .entry | arrays | .[0] | objects | ((.photos | arrays | .[] | objects | .value), .thumbnailUrl))] | map(select(type == "string" and test("[^[:space:]]"))) | first // empty) end' 2>/dev/null)" || return 1
+    jq -rs '
+      if length != 1 then
+        error("expected single JSON document")
+      else
+        (.[0] | [(objects | .entry | arrays | .[0] | objects | ((.photos | arrays | .[] | objects | .value), .thumbnailUrl))]
+          | map(select(type == "string" and test("[^[:space:]]")))
+          | first // empty)
+        | if (explode | any(. <= 32 or . == 127)) or test("[[:space:][:cntrl:]]") then
+            halt_error(2)
+          else
+            .
+          end
+      end
+    ' 2>/dev/null)" || rc=$?
+  if (( rc != 0 )); then
+    return "$rc"
+  fi
   printf '%s' "$url"
 }
 
@@ -72,14 +90,18 @@ gravatar_resolve_url() {
   default_style="$(_gravatar_uri_encode "$4")" || return 1
 
   if [[ -n "$username" ]]; then
-    local profile_url profile_json
+    local profile_url profile_json parse_rc=0
     profile_url="https://gravatar.com/${username}.json"
     if ! profile_json="$(http_get_body "$profile_url")"; then
       echo "Failed to fetch Gravatar profile for username: $username" >&2
       return 1
     fi
 
-    if ! url="$(_gravatar_photo_url_from_profile "$profile_json")"; then
+    url="$(_gravatar_photo_url_from_profile "$profile_json")" || parse_rc=$?
+    if (( parse_rc == 2 )); then
+      echo "Refusing invalid photo URL from Gravatar profile for username: $username" >&2
+      return 1
+    elif (( parse_rc != 0 )); then
       echo "Could not parse Gravatar profile JSON for username: $username" >&2
       return 1
     fi
