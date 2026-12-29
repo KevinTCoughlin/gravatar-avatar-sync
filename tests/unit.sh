@@ -436,6 +436,11 @@ assert_equals "installing the same contents again reports unchanged" "1" "$rc"
 rc=0; install_file_if_changed "$UNIT_TMP/src2" "$dest" || rc=$?
 assert_equals "different contents replace the file" "0|two" "$rc|$(cat "$dest")"
 
+mkdir "$UNIT_TMP/avatar-dir"
+rc=0; install_file_if_changed "$UNIT_TMP/src1" "$UNIT_TMP/avatar-dir" 2>/dev/null || rc=$?
+assert_equals "a directory destination fails without leaving a staged file inside" "2|" \
+  "$rc|$(ls -A "$UNIT_TMP/avatar-dir")"
+
 if (( EUID != 0 )); then
   chmod a-w "$UNIT_TMP/new/dir"
   rc=0; install_file_if_changed "$UNIT_TMP/src1" "$dest" 2>/dev/null || rc=$?
