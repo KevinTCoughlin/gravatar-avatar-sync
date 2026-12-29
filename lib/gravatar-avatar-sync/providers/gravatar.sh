@@ -59,7 +59,7 @@ _gravatar_photo_url_from_profile() {
   # jq succeeds without parsing a document when the input is blank.
   [[ "$profile_json" =~ [^[:space:]] ]] || return 1
   url="$(printf '%s' "$profile_json" |
-    jq -r '[(objects | .entry | arrays | .[0] | objects | ((.photos | arrays | .[] | objects | .value), .thumbnailUrl))] | map(select(type == "string" and length > 0)) | first // empty' 2>/dev/null)" || return 1
+    jq -rs 'if length != 1 then error("expected single JSON document") else (.[0] | [(objects | .entry | arrays | .[0] | objects | ((.photos | arrays | .[] | objects | .value), .thumbnailUrl))] | map(select(type == "string" and test("[^[:space:]]"))) | first // empty) end' 2>/dev/null)" || return 1
   printf '%s' "$url"
 }
 
@@ -89,6 +89,10 @@ gravatar_resolve_url() {
     fi
     if [[ "$url" != https://* ]]; then
       echo "Refusing non-HTTPS photo URL from Gravatar profile: $url" >&2
+      return 1
+    fi
+    if [[ "$url" =~ [[:space:][:cntrl:]] ]]; then
+      echo "Refusing invalid photo URL from Gravatar profile: $url" >&2
       return 1
     fi
 
