@@ -247,7 +247,8 @@ assert_equals "uses subsequent photos[].value when photos[0].value is whitespace
 assert_fails "multi-document profile JSON reports parse failure" \
   _gravatar_photo_url_from_profile $'{"entry":[{"photos":[{"value":"https://a.example/1.jpg"}]}]}\n{"entry":[{"photos":[{"value":"https://b.example/2.jpg"}]}]}'
 
-# Reject profile photo URLs containing embedded newlines or control characters.
+# Reject profile photo URLs containing embedded newlines or control characters,
+# including trailing newlines and NUL bytes that bash command substitution drops.
 # shellcheck disable=SC2329 # called by gravatar_resolve_url
 http_get_body() {
   printf '%s' '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\nbad"}]}]}'
@@ -255,6 +256,34 @@ http_get_body() {
 PROVIDER_URL=""
 assert_fails "gravatar_resolve_url rejects photo URL with newline" \
   gravatar_resolve_url alice "" 512 mp
+# shellcheck disable=SC2329 # called by gravatar_resolve_url
+http_get_body() {
+  printf '%s' '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\n"}]}]}'
+}
+PROVIDER_URL=""
+assert_fails "gravatar_resolve_url rejects photo URL with trailing newline" \
+  gravatar_resolve_url alice "" 512 mp
+# shellcheck disable=SC2329 # called by gravatar_resolve_url
+http_get_body() {
+  printf '%s' '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\n\n"}]}]}'
+}
+PROVIDER_URL=""
+assert_fails "gravatar_resolve_url rejects photo URL with multiple trailing newlines" \
+  gravatar_resolve_url alice "" 512 mp
+# shellcheck disable=SC2329 # called by gravatar_resolve_url
+http_get_body() {
+  printf '%s' '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\u0000evil"}]}]}'
+}
+PROVIDER_URL=""
+nul_err=""
+nul_rc=0
+nul_err="$(gravatar_resolve_url alice "" 512 mp 2>&1)" || nul_rc=$?
+assert_equals "gravatar_resolve_url rejects photo URL with NUL byte cleanly" \
+  "1|0" "$nul_rc|$(grep -c 'ignored null byte' <<<"$nul_err" || true)"
+assert_fails "_gravatar_photo_url_from_profile rejects photo URL with trailing newline" \
+  _gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\n"}]}]}'
+assert_fails "_gravatar_photo_url_from_profile rejects photo URL with NUL byte" \
+  _gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\u0000evil"}]}]}'
 unset -f http_get_body
 
 rc=0
