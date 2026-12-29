@@ -503,6 +503,25 @@ rc=0; install_file_if_changed "$UNIT_TMP/src1" "$UNIT_TMP/avatar-dir" 2>/dev/nul
 assert_equals "a directory destination fails without leaving a staged file inside" "2|" \
   "$rc|$(ls -A "$UNIT_TMP/avatar-dir")"
 
+# When the destination parent is a regular file (or unwritable), mkdir/mktemp
+# must return 2 immediately without invoking install with an empty destination.
+printf 'not-a-dir' >"$UNIT_TMP/not-a-dir"
+rc=0
+install_err="$(install_file_if_changed "$UNIT_TMP/src1" "$UNIT_TMP/not-a-dir/avatar.png" 2>&1)" || rc=$?
+assert_equals "a non-directory parent fails with code 2 and does not invoke install" "2|0" \
+  "$rc|$(grep -c 'install:' <<<"$install_err" || true)"
+
+# Calling install_file_if_changed directly under set -e must still return 2
+# (not mktemp's exit 1, which means "already current").
+direct_rc=0
+direct_err="$(bash -c '
+  set -euo pipefail
+  source "$1"
+  install_file_if_changed "$2" "$3"
+' _ "$LIB_DIR/update.sh" "$UNIT_TMP/src1" "$UNIT_TMP/not-a-dir/avatar.png" 2>&1)" || direct_rc=$?
+assert_equals "direct failure in mkdir/mktemp returns 2 without invoking install" "2|0" \
+  "$direct_rc|$(grep -c 'install:' <<<"$direct_err" || true)"
+
 if (( EUID != 0 )); then
   chmod a-w "$UNIT_TMP/new/dir"
   rc=0; install_file_if_changed "$UNIT_TMP/src1" "$dest" 2>/dev/null || rc=$?

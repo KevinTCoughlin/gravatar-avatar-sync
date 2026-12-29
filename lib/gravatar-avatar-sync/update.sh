@@ -32,8 +32,8 @@ install_file_if_changed() {
   fi
 
   dest_dir="$(dirname "$dest")"
-  mkdir -p "$dest_dir"
-  staged="$(mktemp "${dest_dir}/.$(basename "$dest").XXXXXX")"
+  mkdir -p "$dest_dir" || return 2
+  staged="$(mktemp "${dest_dir}/.$(basename "$dest").XXXXXX")" || return 2
   if ! install -m 0644 "$source" "$staged"; then
     rm -f "$staged"
     return 2
