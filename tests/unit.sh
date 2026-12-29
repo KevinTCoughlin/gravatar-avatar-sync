@@ -203,6 +203,18 @@ assert_equals "params appended with & when URL already has a query" \
   "https://example.com/photo.jpg?v=2&s=512&d=mp" \
   "$(_gravatar_append_params "https://example.com/photo.jpg?v=2" 512 mp)"
 
+assert_equals "params inserted before fragment when URL has no query" \
+  "https://example.com/photo.jpg?s=512&d=mp#top" \
+  "$(_gravatar_append_params "https://example.com/photo.jpg#top" 512 mp)"
+
+assert_equals "params inserted before fragment when URL already has a query" \
+  "https://example.com/photo.jpg?v=2&s=512&d=mp#top" \
+  "$(_gravatar_append_params "https://example.com/photo.jpg?v=2#top" 512 mp)"
+
+assert_equals "question mark inside fragment is not treated as a query string" \
+  "https://example.com/photo.jpg?s=512&d=mp#a?b" \
+  "$(_gravatar_append_params "https://example.com/photo.jpg#a?b" 512 mp)"
+
 # ---------------------------------------------------------------------------
 # providers/gravatar.sh — profile JSON parsing
 # ---------------------------------------------------------------------------
