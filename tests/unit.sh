@@ -498,6 +498,18 @@ assert_equals "installing the same contents again reports unchanged" "1" "$rc"
 rc=0; install_file_if_changed "$UNIT_TMP/src2" "$dest" || rc=$?
 assert_equals "different contents replace the file" "0|two" "$rc|$(cat "$dest")"
 
+dash_result="$(
+  cd "$UNIT_TMP"
+  printf 'one' > ./-avatar
+  rc=0
+  install_file_if_changed -avatar copy.png || rc=$?
+  printf '%s|' "$rc"
+  rc=0
+  install_file_if_changed -avatar copy.png || rc=$?
+  printf '%s' "$rc"
+)"
+assert_equals "a source starting with a dash installs once then reports unchanged" "0|1" "$dash_result"
+
 mkdir "$UNIT_TMP/avatar-dir"
 rc=0; install_file_if_changed "$UNIT_TMP/src1" "$UNIT_TMP/avatar-dir" 2>/dev/null || rc=$?
 assert_equals "a directory destination fails without leaving a staged file inside" "2|" \
