@@ -26,6 +26,9 @@ install_file_if_changed() {
   local source="$1"
   local dest="$2"
   local dest_dir staged
+  # Keep relative paths beginning with a dash from being parsed as options.
+  if [[ "$source" == -* ]]; then source="./$source"; fi
+  if [[ "$dest" == -* ]]; then dest="./$dest"; fi
 
   if [[ -f "$dest" ]] && cmp -s "$source" "$dest"; then
     return 1
