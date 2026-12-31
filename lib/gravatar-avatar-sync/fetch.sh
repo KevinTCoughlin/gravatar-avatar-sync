@@ -25,6 +25,7 @@ http_curl() {
     --silent \
     --show-error \
     --location \
+    --globoff \
     --proto '=https' \
     --proto-redir '=https' \
     --connect-timeout "${GRAVATAR_CURL_CONNECT_TIMEOUT:-10}" \
