@@ -288,6 +288,12 @@ assert_fails "_gravatar_photo_url_from_profile rejects photo URL with bidi RLO" 
   _gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\u202e"}]}]}'
 assert_fails "_gravatar_photo_url_from_profile rejects photo URL with bidi LRI" \
   _gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\u2066"}]}]}'
+assert_fails "_gravatar_photo_url_from_profile rejects photo URL with bidi ALM" \
+  _gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\u061c"}]}]}'
+assert_fails "_gravatar_photo_url_from_profile rejects photo URL with bidi LRM" \
+  _gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\u200e"}]}]}'
+assert_fails "_gravatar_photo_url_from_profile rejects photo URL with bidi RLM" \
+  _gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\u200f"}]}]}'
 # shellcheck disable=SC2329 # called by gravatar_resolve_url
 http_get_body() {
   printf '%s' '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\u202epng"}]}]}'
