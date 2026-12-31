@@ -405,7 +405,7 @@ curl_args=""
 # shellcheck disable=SC2329 # called by http_curl
 curl() { curl_args="$*"; }
 GRAVATAR_CURL_MAX_TIME=7 http_curl "https://example.com/x" -o out
-for flag in "--fail" "--proto =https" "--proto-redir =https" "--max-time 7" \
+for flag in "--fail" "--globoff" "--proto =https" "--proto-redir =https" "--max-time 7" \
   "--max-filesize 10485760" "https://example.com/x -o out"; do
   if [[ " $curl_args " == *" $flag "* ]]; then
     pass_test "http_curl passes '$flag'"
