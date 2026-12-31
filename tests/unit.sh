@@ -496,6 +496,12 @@ printf 'RIFF\x1a\x00\x00\x00WEBPVP8L\x0d\x00\x00\x00\x2f\x00\x00\x00\x10\x07\x10
 for ext in png jpg gif webp; do
   assert_equals "validate_mime detects $ext" "$ext" "$(validate_mime "$UNIT_TMP/i.$ext")"
 done
+dash_mime="$(
+  cd "$UNIT_TMP"
+  cp i.png ./-avatar.png
+  validate_mime -avatar.png
+)"
+assert_equals "validate_mime detects a dash-prefixed filename" "png" "$dash_mime"
 # An HTML error page served with a 200 must not be installed as the icon.
 printf '<!doctype html><title>Not found</title>' >"$UNIT_TMP/i.html"
 assert_fails "validate_mime rejects an HTML page" validate_mime "$UNIT_TMP/i.html"

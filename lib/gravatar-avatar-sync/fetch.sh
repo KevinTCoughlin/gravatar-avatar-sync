@@ -93,7 +93,7 @@ fetch_avatar_fitting() {
 validate_mime() {
   local file="$1"
   local mime_type ext
-  mime_type="$(file --mime-type -b "$file")"
+  mime_type="$(file --mime-type -b -- "$file")"
   case "$mime_type" in
     image/png)  ext="png"  ;;
     image/jpeg) ext="jpg"  ;;
