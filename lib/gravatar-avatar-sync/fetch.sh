@@ -25,6 +25,7 @@ http_curl() {
     --silent \
     --show-error \
     --location \
+    --globoff \
     --proto '=https' \
     --proto-redir '=https' \
     --connect-timeout "${GRAVATAR_CURL_CONNECT_TIMEOUT:-10}" \
@@ -38,13 +39,13 @@ http_curl() {
 
 http_get_body() {
   local url="$1"
-  http_curl "$url"
+  http_curl -- "$url"
 }
 
 fetch_avatar() {
   local url="$1"
   local output_file="$2"
-  http_curl "$url" -o "$output_file"
+  http_curl -o "$output_file" -- "$url"
 }
 
 # AccountsService refuses an icon file larger than 1 MiB, whatever its

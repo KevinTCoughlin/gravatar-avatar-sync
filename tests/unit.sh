@@ -405,7 +405,7 @@ curl_args=""
 # shellcheck disable=SC2329 # called by http_curl
 curl() { curl_args="$*"; }
 GRAVATAR_CURL_MAX_TIME=7 http_curl "https://example.com/x" -o out
-for flag in "--fail" "--proto =https" "--proto-redir =https" "--max-time 7" \
+for flag in "--fail" "--globoff" "--proto =https" "--proto-redir =https" "--max-time 7" \
   "--max-filesize 10485760" "https://example.com/x -o out"; do
   if [[ " $curl_args " == *" $flag "* ]]; then
     pass_test "http_curl passes '$flag'"
@@ -414,6 +414,12 @@ for flag in "--fail" "--proto =https" "--proto-redir =https" "--max-time 7" \
     fail_test "http_curl passes '$flag'"
   fi
 done
+http_get_body "https://example.com/photo[1-3].jpg"
+assert_equals "http_get_body passes --globoff and -- before URL" "1" \
+  "$( [[ " $curl_args " == *" --globoff "* && " $curl_args " == *" -- https://example.com/photo[1-3].jpg "* ]] && echo 1 || echo 0 )"
+fetch_avatar "https://example.com/photo{a,b}.jpg" out
+assert_equals "fetch_avatar passes --globoff and -- before URL" "1" \
+  "$( [[ " $curl_args " == *" --globoff "* && " $curl_args " == *" -o out -- https://example.com/photo{a,b}.jpg "* ]] && echo 1 || echo 0 )"
 unset -f curl
 
 # ---------------------------------------------------------------------------

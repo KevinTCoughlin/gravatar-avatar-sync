@@ -337,7 +337,7 @@ test_email_path_curl_policy_and_privacy() {
   local argv_log="$MOCK_STATE_DIR/curl-argv.log" hash line
   assert_file_exists "$argv_log" || return 1
   while IFS= read -r line; do
-    for flag in "--fail " "--proto =https " "--proto-redir =https " "--max-filesize "; do
+    for flag in "--fail " "--globoff " "--proto =https " "--proto-redir =https " "--max-filesize "; do
       if [[ "$line" != *"$flag"* ]]; then
         echo "curl call without '$flag': $line"
         return 1
