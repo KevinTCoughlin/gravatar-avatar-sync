@@ -284,6 +284,20 @@ assert_fails "_gravatar_photo_url_from_profile rejects photo URL with trailing n
   _gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\n"}]}]}'
 assert_fails "_gravatar_photo_url_from_profile rejects photo URL with NUL byte" \
   _gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\u0000evil"}]}]}'
+assert_fails "_gravatar_photo_url_from_profile rejects photo URL with bidi RLO" \
+  _gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\u202e"}]}]}'
+assert_fails "_gravatar_photo_url_from_profile rejects photo URL with bidi LRI" \
+  _gravatar_photo_url_from_profile '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\u2066"}]}]}'
+# shellcheck disable=SC2329 # called by gravatar_resolve_url
+http_get_body() {
+  printf '%s' '{"entry":[{"photos":[{"value":"https://example.com/a.jpg\u202epng"}]}]}'
+}
+PROVIDER_URL=""
+bidi_err=""
+bidi_rc=0
+bidi_err="$(LC_ALL=C gravatar_resolve_url alice "" 512 mp 2>&1)" || bidi_rc=$?
+assert_equals "gravatar_resolve_url rejects photo URL with bidi override under LC_ALL=C without echoing it" \
+  "1|1" "$bidi_rc|$(grep -c 'Refusing invalid photo URL from Gravatar profile for username: alice' <<<"$bidi_err" || true)"
 unset -f http_get_body
 
 rc=0

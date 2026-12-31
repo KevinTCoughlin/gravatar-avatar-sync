@@ -68,7 +68,8 @@ _gravatar_photo_url_from_profile() {
         (.[0] | [(objects | .entry | arrays | .[0] | objects | ((.photos | arrays | .[] | objects | .value), .thumbnailUrl))]
           | map(select(type == "string" and test("[^[:space:]]")))
           | first // empty)
-        | if (explode | any(. <= 32 or . == 127)) or test("[[:space:][:cntrl:]]") then
+        | if (explode | any(. <= 32 or . == 127 or (. >= 8234 and . <= 8238) or (. >= 8294 and . <= 8297)))
+            or test("[[:space:][:cntrl:]]") then
             halt_error(2)
           else
             .
