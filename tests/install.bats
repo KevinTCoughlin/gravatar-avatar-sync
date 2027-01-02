@@ -46,6 +46,32 @@ teardown() {
   grep -Fq -- "--user enable --now gravatar-avatar-sync.timer" "$SYSTEMCTL_LOG"
 }
 
+@test "installer leaves an existing installation intact when module discovery fails" {
+  local lib_dir="$TEST_HOME/.local/lib/gravatar-avatar-sync"
+  mkdir -p "$lib_dir"
+  printf '%s\n' 'existing library' >"$lib_dir/display.sh"
+
+  cat >"$MOCK_BIN/find" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\0' "$1/display.sh"
+printf '%s\n' 'find: failed to read providers' >&2
+exit 1
+EOF
+  chmod +x "$MOCK_BIN/find"
+
+  run env \
+    HOME="$TEST_HOME" \
+    XDG_CONFIG_HOME="$TEST_HOME/.config" \
+    PATH="$MOCK_BIN:$PATH" \
+    bash "$REPO_ROOT/install.sh"
+
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"failed to read providers"* ]]
+  [ "$(<"$lib_dir/display.sh")" = "existing library" ]
+  [ ! -e "$TEST_HOME/.local/bin/gravatar-avatar-sync" ]
+  [ ! -e "$SYSTEMCTL_LOG" ]
+}
+
 @test "uninstaller honors XDG_CONFIG_HOME and preserves user data" {
   local xdg_config="$TEST_ROOT/xdg-config"
   local data_dir="$TEST_HOME/.local/share/avatars"

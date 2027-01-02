@@ -9,7 +9,7 @@ if [[ "$(id -u)" -eq 0 && "${GRAVATAR_ALLOW_ROOT:-}" != "1" ]]; then
   exit 1
 fi
 
-for tool in awk realpath curl file find gdbus install jq md5sum systemctl; do
+for tool in awk realpath curl file find gdbus install jq md5sum mktemp systemctl; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "Missing required tool: $tool" >&2
     exit 1
@@ -19,6 +19,14 @@ done
 XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 SYSTEMD_USER_DIR="$XDG_CONFIG_HOME/systemd/user"
 CONFIG_DIR="$XDG_CONFIG_HOME/gravatar-avatar-sync"
+LIB_SRC="$ROOT_DIR/lib/gravatar-avatar-sync"
+LIB_DEST="$HOME/.local/lib/gravatar-avatar-sync"
+
+# Finish discovering modules before replacing any installed files. A process
+# substitution would hide find's exit status and allow a partial install.
+module_list="$(mktemp)"
+trap 'rm -f -- "$module_list"' EXIT
+find "$LIB_SRC" -type f -name '*.sh' -print0 >"$module_list"
 
 install -Dm755 "$ROOT_DIR/bin/gravatar-avatar-sync" "$HOME/.local/bin/gravatar-avatar-sync"
 install -Dm644 "$ROOT_DIR/systemd/gravatar-avatar-sync.service" "$SYSTEMD_USER_DIR/gravatar-avatar-sync.service"
@@ -26,12 +34,10 @@ install -Dm644 "$ROOT_DIR/systemd/gravatar-avatar-sync.timer" "$SYSTEMD_USER_DIR
 
 # Install every library module (including providers) so that adding a module
 # never requires editing this script.
-LIB_SRC="$ROOT_DIR/lib/gravatar-avatar-sync"
-LIB_DEST="$HOME/.local/lib/gravatar-avatar-sync"
 rm -rf "$LIB_DEST"
 while IFS= read -r -d '' module; do
   install -Dm644 "$module" "$LIB_DEST/${module#"$LIB_SRC/"}"
-done < <(find "$LIB_SRC" -type f -name '*.sh' -print0)
+done <"$module_list"
 
 install -d -m 0700 "$CONFIG_DIR"
 
